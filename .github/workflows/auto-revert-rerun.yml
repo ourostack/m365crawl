@@ -10,12 +10,14 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# The shared workflow declares contents and pull-requests write, and a caller cannot grant less; rerun-only mode uses none of it.
+# The shared workflow declares contents, pull-requests and issues write (issues since ourostack/.github#578), and a caller
+# cannot grant less, or every run fails at startup; rerun-only mode uses none of it.
 permissions:
   contents: write
   pull-requests: write
   actions: write
   checks: read
+  issues: write
 
 jobs:
   rerun:
