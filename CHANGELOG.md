@@ -4,6 +4,20 @@ All notable changes to m365crawl are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-23
+
+### Changed
+
+- m365crawl is in maintenance mode: it gets fixes for breakage and security updates, and no new features.
+
+### Removed
+
+- The prompt-request issue form and the roadmap in `docs/scope.md`. m365crawl takes no feature requests; report breakage with a plain issue.
+
+### Security
+
+- Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, which fix four vulnerabilities in HTTP and JSON handling (GO-2026-7038, GO-2026-7049, GO-2026-7051 and GO-2026-7052).
+
 ## [1.7.1] - 2026-11-26
 
 ### Fixed
