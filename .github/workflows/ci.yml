@@ -277,6 +277,10 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Require every job
         env:
           RESULTS: ${{ toJSON(needs.*.result) }}
@@ -288,12 +292,7 @@ jobs:
           RELEASE: ${{ needs.release-check.result }}
         run: |
           echo "$RESULTS"
-          # The gate runs only in the merge queue, so it is "skipped" everywhere else.
-          [ "$GATE" = success ] || [ "$GATE" = skipped ]
-          for result in "$LINT" "$TEST" "$E2E" "$RELEASE"; do
-            # Only a gate that proved the tree was already tested may leave a job skipped.
-            [ "$result" = success ] || { [ "$SKIPPED" = true ] && [ "$GATE" = success ] && [ "$result" = skipped ]; }
-          done
+          scripts/require-jobs.sh "lint=$LINT" "test=$TEST" "e2e=$E2E" "release-check=$RELEASE"
       - name: Record the tree this pull request run tested
         if: success() && github.event_name == 'pull_request'
         env:
