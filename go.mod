@@ -1,6 +1,6 @@
 module github.com/ourostack/m365crawl
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/alecthomas/kong v1.17.0
@@ -12,7 +12,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.31
 	github.com/openclaw/crawlkit v0.19.0
 	github.com/syndtr/goleveldb v1.0.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.50.0
 	modernc.org/sqlite v1.63.0
 )
