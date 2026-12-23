@@ -84,8 +84,6 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
-      - name: Install shellcheck
-        run: brew install shellcheck
       - name: Run the non-race checks
         run: make tidy-check fmt-check vet lint coverage e2e
 

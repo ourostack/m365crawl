@@ -2,6 +2,7 @@ BINARY ?= bin/m365crawl
 GOLANGCI_LINT_VERSION ?= v2.14.0
 GOVULNCHECK_VERSION ?= v1.8.0
 ACTIONLINT_VERSION ?= v1.7.12
+SHELLCHECK_VERSION ?= v0.12.0
 GORELEASER_VERSION ?= v2.18.2
 POWERSHELL ?= powershell
 # The race detector instruments every package it builds. modernc.org/sqlite is SQLite translated
@@ -94,11 +95,10 @@ vulncheck:
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
 workflow-lint:
-	go run github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
+	bin="$$(scripts/fetch-shellcheck.sh $(SHELLCHECK_VERSION))" && go run github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION) -shellcheck "$$bin"
 
 script-lint:
-	@command -v shellcheck >/dev/null || { echo "shellcheck is required (brew install shellcheck)"; exit 1; }
-	shellcheck scripts/*.sh
+	bin="$$(scripts/fetch-shellcheck.sh $(SHELLCHECK_VERSION))" && "$$bin" scripts/*.sh
 	scripts/sign-notarize.sh --selftest
 	scripts/release-decide.sh --selftest
 	scripts/changelog-assemble.sh --selftest
