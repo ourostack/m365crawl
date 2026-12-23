@@ -53,7 +53,7 @@ for arch in arm64 amd64; do
   bin="$dir/m365crawl"
   want="$arch"
   [[ "$arch" == amd64 ]] && want=x86_64
-  file "$bin" | grep -Fq "$want" || fail "file(1) does not report $want for the $arch tarball"
+  grep -Fq "$want" <<<"$(file "$bin")" || fail "file(1) does not report $want for the $arch tarball"
   [[ "$(lipo -archs "$bin")" == "$want" ]] || fail "lipo reports '$(lipo -archs "$bin")' for the $arch tarball, expected $want"
   "$gates" --verify "$bin"
   # A browser download carries a quarantine attribute; Gatekeeper must still accept it.

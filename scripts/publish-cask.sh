@@ -115,7 +115,7 @@ CASK
   run v0.2.0 0.2.0
   [[ "$status" -eq 0 ]] || fail "selftest: first publish failed: $out"
   [[ "$(commits main)" -eq $((before + 1)) ]] || fail "selftest: first publish should add one commit"
-  git --git-dir="$bare" show main:Casks/m365crawl.rb | grep -Fq 'version "0.2.0"' || fail "selftest: tap cask is not 0.2.0"
+  grep -Fq 'version "0.2.0"' <<<"$(git --git-dir="$bare" show main:Casks/m365crawl.rb)" || fail "selftest: tap cask is not 0.2.0"
 
   # A repeat changes nothing.
   after="$(git --git-dir="$bare" rev-parse main)"
@@ -148,7 +148,7 @@ CASK
   # A rehearsal pushes the real cask to its own branch and never touches main.
   run v0.3.0-rc.1 0.3.0-rc.1 TAP_BRANCH=rehearsal
   [[ "$status" -eq 0 ]] || fail "selftest: rehearsal failed: $out"
-  git --git-dir="$bare" show rehearsal:Casks/m365crawl.rb | grep -Fq 'version "0.3.0-rc.1"' || fail "selftest: rehearsal branch cask is wrong"
+  grep -Fq 'version "0.3.0-rc.1"' <<<"$(git --git-dir="$bare" show rehearsal:Casks/m365crawl.rb)" || fail "selftest: rehearsal branch cask is wrong"
   [[ "$(git --git-dir="$bare" rev-parse main)" == "$after" ]] || fail "selftest: rehearsal changed main"
   after="$(git --git-dir="$bare" rev-parse rehearsal)"
   run v0.3.0-rc.1 0.3.0-rc.1 TAP_BRANCH=rehearsal
@@ -160,10 +160,10 @@ CASK
   run v0.4.0 0.4.0
   [[ "$status" -eq 0 ]] || fail "selftest: publish of 0.4.0 failed: $out"
   before="$(git --git-dir="$bare" rev-parse main)"
-  git --git-dir="$bare" show main:Casks/m365crawl.rb | grep -Fq 'version "0.4.0"' || fail "selftest: tap is not 0.4.0"
+  grep -Fq 'version "0.4.0"' <<<"$(git --git-dir="$bare" show main:Casks/m365crawl.rb)" || fail "selftest: tap is not 0.4.0"
   run v0.4.0 0.4.0 RESTORE=1
   [[ "$status" -eq 0 ]] || fail "selftest: restore failed: $out"
-  git --git-dir="$bare" show main:Casks/m365crawl.rb | grep -Fq 'version "0.2.0"' || fail "selftest: restore did not put 0.2.0 back"
+  grep -Fq 'version "0.2.0"' <<<"$(git --git-dir="$bare" show main:Casks/m365crawl.rb)" || fail "selftest: restore did not put 0.2.0 back"
   git --git-dir="$bare" merge-base --is-ancestor "$before" main || fail "selftest: restore rewrote history"
   [[ "$(commits main)" -eq $(($(commits "$before") + 1)) ]] || fail "selftest: restore should add exactly one commit"
   after="$(git --git-dir="$bare" rev-parse main)"
@@ -185,8 +185,8 @@ CASK
   git -C "$seed" push --quiet "file://$bare" broken:main
   run v0.9.0 0.9.0
   [[ "$status" -eq 0 ]] || fail "selftest: a tap file with no version line should not block the publish: $out"
-  git --git-dir="$bare" show main:Casks/m365crawl.rb | grep -Fq 'version "0.9.0"' || fail "selftest: the cask did not replace the version-less file"
-  git --git-dir="$bare" show main:Casks/m365crawl.rb | grep -Fq 'on_arm do' || fail "selftest: the published cask is not the release's cask"
+  grep -Fq 'version "0.9.0"' <<<"$(git --git-dir="$bare" show main:Casks/m365crawl.rb)" || fail "selftest: the cask did not replace the version-less file"
+  grep -Fq 'on_arm do' <<<"$(git --git-dir="$bare" show main:Casks/m365crawl.rb)" || fail "selftest: the published cask is not the release's cask"
 
   # A missing input is named.
   for name in TAG GH_TOKEN HOMEBREW_TAP_DEPLOY_KEY; do
