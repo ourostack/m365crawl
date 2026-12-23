@@ -110,6 +110,7 @@ script-lint:
 	bash scripts/rehearsal-publish-window.sh --selftest
 	scripts/automerge-eligible.sh --selftest
 	scripts/retry.sh --selftest
+	scripts/require-jobs.sh --selftest
 	scripts/check-release-wiring.sh --selftest
 	bash scripts/check-release-wiring_test.sh
 	bash scripts/verify-homebrew_test.sh
