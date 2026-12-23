@@ -75,6 +75,7 @@ jobs:
     needs: decide
 YML
   "$self" "$tmp/good.yml" release > /dev/null 2>&1 || { echo "error: selftest: a well-wired workflow should pass" >&2; exit 1; }
+  # shellcheck disable=SC2016 # the workflow expression is meant literally
   sed 's/^    if: \${{ !cancelled() && needs.verify.result == .success. }}$//' "$tmp/good.yml" > "$tmp/bad.yml"
   if "$self" "$tmp/bad.yml" release > /dev/null 2>&1; then echo "error: selftest: a transitive job with no if: should fail" >&2; exit 1; fi
   sed "s/!cancelled() \&\& needs.verify.result == 'success'/needs.verify.result == 'success'/" "$tmp/good.yml" > "$tmp/bad2.yml"
