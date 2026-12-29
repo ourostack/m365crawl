@@ -30,3 +30,13 @@ func TestPrivateDir(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckArchiveForWriteLeavesFolderModeToTheOwner(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o777); err != nil { //nolint:gosec // G302: a shared folder is the case under test
+		t.Fatal(err)
+	}
+	if err := CheckArchiveForWrite(filepath.Join(dir, "archive.db")); err != nil {
+		t.Fatal(err)
+	}
+}
