@@ -1,17 +1,18 @@
-name: Re-run red main once
+name: Report what broke main
 
-# Re-runs the failed jobs of a red main run once, with this repository's own GITHUB_TOKEN (actions write is all it needs).
-# Reverts stay with the central auto-revert, whose token opens PRs that start the required checks.
-# Rule: ourostack/.github tools/red-main/README.md.
+# When a check fails on main, this re-runs it once, so a test that fails by chance clears without anyone asking. If it
+# keeps failing for an hour, an issue here names the pull request that broke it. It never reverts anything.
+# A workflow that runs on main and isn't listed below waits for the schedule, up to about half an hour.
+# How it decides: https://github.com/ourostack/.github/blob/main/tools/red-main/README.md
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [Ouro AX X-ray, CI, CodeQL, Release]
     types: [completed]
     branches: [main]
+  schedule:
+    - cron: "14,44 * * * *"
   workflow_dispatch:
 
-# The shared workflow declares contents, pull-requests and issues write (issues since ourostack/.github#578), and a caller
-# cannot grant less, or every run fails at startup; rerun-only mode uses none of it.
 permissions:
   contents: write
   pull-requests: write
@@ -20,7 +21,5 @@ permissions:
   issues: write
 
 jobs:
-  rerun:
+  report:
     uses: ourostack/.github/.github/workflows/auto-revert-reusable.yml@main
-    with:
-      rerun-only: true
