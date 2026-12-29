@@ -220,7 +220,7 @@ func TestLaunchContextCancelled(t *testing.T) {
 func TestLaunchProfileBusy(t *testing.T) {
 	exe := browsertest.FakeBrowser(t)
 	profile := newProfile(t)
-	release, err := store.AcquireLock(profile)
+	release, err := store.AcquireLockFor(profile, "")
 	if err != nil {
 		t.Fatal(err)
 	}

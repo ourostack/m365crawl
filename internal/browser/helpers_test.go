@@ -85,7 +85,7 @@ func requireNoProfileProcs(t *testing.T, profile string) {
 
 func requireLockFree(t *testing.T, profile string) {
 	t.Helper()
-	release, err := store.AcquireLock(profile)
+	release, err := store.AcquireLockFor(profile, "")
 	if err != nil {
 		t.Fatalf("the profile lock was not released: %v", err)
 	}
@@ -96,7 +96,7 @@ func requireLockFree(t *testing.T, profile string) {
 // files in the profile before Launch without breaking the Windows ACL rule on the parent.
 func makePrivateParent(t *testing.T, profile string) {
 	t.Helper()
-	release, err := store.AcquireLock(profile)
+	release, err := store.AcquireLockFor(profile, "")
 	if err != nil {
 		t.Fatal(err)
 	}
