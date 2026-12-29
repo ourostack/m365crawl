@@ -373,6 +373,26 @@ func TestDoctorChecksTheNearestExistingDirectoryForAMissingArchiveDir(t *testing
 	}
 }
 
+func TestDoctorReportsArchivePrivacyCheckErrors(t *testing.T) {
+	old := checkArchiveForWrite
+	t.Cleanup(func() { checkArchiveForWrite = old })
+	rt := &runtime{dbPath: filepath.Join(t.TempDir(), "archive.db")}
+	for _, tc := range []struct {
+		err    error
+		detail string
+		fix    string
+	}{
+		{errs.DBError(errors.New("synthetic unsafe ACL")), "synthetic unsafe ACL", "doctor"},
+		{errors.New("synthetic permission error"), "synthetic permission error", "Check access"},
+	} {
+		checkArchiveForWrite = func(string) error { return tc.err }
+		got := rt.writableCheck()
+		if got.OK || !strings.Contains(got.Detail, tc.detail) || !strings.Contains(got.Fix, tc.fix) {
+			t.Fatalf("check = %+v, want detail %q and fix %q", got, tc.detail, tc.fix)
+		}
+	}
+}
+
 type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("pipe closed") }
