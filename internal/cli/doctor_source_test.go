@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ourostack/m365crawl/internal/hxstore"
+	"github.com/ourostack/m365crawl/internal/indexeddb"
 	"github.com/ourostack/m365crawl/internal/outlookdesktop"
 )
 
@@ -143,8 +144,9 @@ func TestDoctorAndSyncAgreeOnUnreadableTeams(t *testing.T) {
 func TestDoctorDefaultOutlookWithoutTeams(t *testing.T) {
 	_ = newEnv(t)
 	root := outlookProfiles(t, "Main")
-	old := outlookDefaultRoot
-	t.Cleanup(func() { outlookDefaultRoot = old })
+	old, platform := outlookDefaultRoot, mailPlatform
+	t.Cleanup(func() { outlookDefaultRoot, mailPlatform = old, platform })
+	mailPlatform = "darwin" // Windows' default root is the new Outlook's, which holds no HxStore
 	outlookDefaultRoot = func() (string, error) { return root, nil }
 	rt := &runtime{outlookOn: true}
 	if !rt.readableOutlookSource() {
@@ -200,5 +202,55 @@ func TestDoctorNativeOutlookWithoutTeams(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Only a cache with mail or a calendar that sync reads counts, not any readable database.
+func TestDoctorNativeOutlookNeedsALayoutSyncReads(t *testing.T) {
+	for variant, want := range map[string]bool{"unknown": false, "missing-store": false, "mail": true} {
+		t.Run(variant, func(t *testing.T) {
+			root := createdOWARoot(t)
+			copyTree(t, filepath.Join("..", "..", "testdata", "outlook-owa-fixture", variant), filepath.Join(root, "Default"))
+			rt := &runtime{outlookOn: true, outlookRoot: root}
+			if got := rt.readableOutlookSource(); got != want {
+				t.Fatalf("readable = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestDoctorRetriesACacheOutlookIsRewriting(t *testing.T) {
+	root := createdOWARoot(t)
+	copyTree(t, filepath.Join("..", "..", "testdata", "outlook-owa-calendar-local-fixture", "calendar"), filepath.Join(root, "Default"))
+	old := outlookCensus
+	t.Cleanup(func() { outlookCensus = old })
+	for _, c := range []struct {
+		failures int
+		want     bool
+	}{{outlookCensusAttempts - 1, true}, {outlookCensusAttempts, false}} {
+		left := c.failures
+		outlookCensus = func(dir string) (map[int64]int64, []indexeddb.Database, error) {
+			if left > 0 {
+				left--
+				return nil, nil, errors.New("synthetic file replaced during the read")
+			}
+			return old(dir)
+		}
+		rt := &runtime{outlookOn: true, outlookRoot: root}
+		if got := rt.readableOutlookSource(); got != c.want {
+			t.Fatalf("%d failures: readable = %v, want %v", c.failures, got, c.want)
+		}
+	}
+}
+
+func TestDoctorForOneAccountNeedsTeamsAsSyncDoes(t *testing.T) {
+	e := newEnv(t)
+	e.root = filepath.Join(t.TempDir(), "missing-teams")
+	root := outlookProfiles(t, "Main")
+	if code, _, _ := e.run("--outlook-root", root, "--account", teamsAccount, "sync"); code == 0 {
+		t.Fatal("sync --account passed without Teams")
+	}
+	if code, cs, stderr := doctorChecksFor(t, e, "--outlook-root", root, "--account", teamsAccount); code != 3 || cs["teams_installed"]["ok"] != false {
+		t.Fatalf("doctor --account: exit %d: %v %s", code, cs, stderr)
 	}
 }

@@ -57,7 +57,8 @@ type CalendarSource struct {
 	AccountID string
 }
 
-// SourceGap is the days one calendar lacks and the calendars that cover at least one of them.
+// SourceGap is the days one calendar lacks and others cover. CoveredBy are the calendars that each
+// cover all of those days; it is empty when the others cover them only between them.
 type SourceGap struct {
 	CalendarSource
 	Uncovered []string
@@ -403,7 +404,7 @@ func sourceGaps(windows []Window, days []coveredDay, noData []string, from, to t
 			continue
 		}
 		for _, other := range order {
-			if slices.ContainsFunc(gap.Uncovered, func(day string) bool { return !slices.Contains(missing[other], day) }) {
+			if !slices.ContainsFunc(gap.Uncovered, func(day string) bool { return slices.Contains(missing[other], day) }) {
 				gap.CoveredBy = append(gap.CoveredBy, other)
 			}
 		}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -34,10 +35,11 @@ func stamp(t time.Time) string {
 }
 
 func metaLines(w io.Writer, m meta, color bool) {
-	if m.Note != "" {
-		_, _ = fmt.Fprintf(w, "%s\n", render.Dim("note: "+m.Note, color))
+	if note := cmp.Or(m.textNote, m.Note); note != "" {
+		_, _ = fmt.Fprintf(w, "%s\n", render.Dim("note: "+note, color))
 	}
 	for _, n := range m.Notices {
+		n = cmp.Or(m.textNotices[n], n)
 		_, _ = fmt.Fprintf(w, "%s\n", render.Dim("notice: "+n, color))
 	}
 	for _, e := range m.RangeCoverage {
@@ -120,10 +122,10 @@ func (rt *runtime) renderText(label string, v any) error {
 			return err
 		}
 		_, _ = fmt.Fprintln(w)
-		if c := r.ApplicationEvidenceCoverage; c != nil && (rt.cmd != "search" || c.ReturnedMessages > 0) {
+		if c := r.ApplicationEvidenceCoverage; c != nil && (rt.cmd != "search" || c.PostedByApp > 0 || c.unserved > 0) {
 			_, _ = fmt.Fprintf(w, "%s\n", render.Dim(appCoverageLine(c), color))
 		}
-		if rt.cmd != "search" || r.MediaCoverage == nil || r.MediaCoverage.ReturnedMessages > 0 {
+		if rt.cmd != "search" {
 			renderMediaCoverage(w, r.MediaCoverage)
 		}
 		if c := r.SourceCoverage; rt.cmd != "search" || c == nil || c.State != "unknown" || len(c.Sources) > 0 || len(c.Notices) > 0 || c.RefreshError != nil || len(c.RefreshErrors) > 0 {
@@ -1048,7 +1050,7 @@ func uncoveredNote(r *listResult) string {
 	return "no cached data covers " + strconv.Itoa(n) + " days of this range, from " + r.UncoveredDays[0]
 }
 
-// sourceGapNote says which calendar lacks days that another one covers.
+// sourceGapNote says which calendar lacks days that others cover.
 func sourceGapNote(gap calendar.SourceGap) string {
 	days := strings.Join(gap.Uncovered, ", ")
 	if n := len(gap.Uncovered); n > 5 {
@@ -1056,7 +1058,7 @@ func sourceGapNote(gap calendar.SourceGap) string {
 	}
 	lacks := calendarSourceName(gap.CalendarSource) + " doesn't cover " + days
 	if len(gap.CoveredBy) == 0 {
-		return lacks + " on its own"
+		return lacks + "; the other calendars cover them between them"
 	}
 	var names []string
 	for _, s := range gap.CoveredBy {

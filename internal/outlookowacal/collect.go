@@ -183,6 +183,12 @@ func selectEvents(dbs []indexeddb.Database) (int64, int64, error) {
 	return db.ID, storeID, nil
 }
 
+// HasCalendar says whether the databases of an Outlook cache hold a calendar that Collect can read.
+func HasCalendar(dbs []indexeddb.Database) bool {
+	_, _, err := selectEvents(dbs)
+	return err == nil
+}
+
 func layout(detail string) error {
 	return &hxstore.GuardError{Code: outlookcal.CodeLayoutUnsupported, Detail: detail}
 }

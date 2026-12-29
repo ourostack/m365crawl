@@ -52,6 +52,9 @@ type meta struct {
 	WorkIQRoutes []workIQRoute `json:"workiq_routes,omitempty"`
 	// Note says why a list is empty or short, in one plain sentence: an additive key of every list.
 	Note string `json:"note,omitempty"`
+	// textNote and textNotices (by the notice they stand for) are what text output prints instead.
+	textNote    string
+	textNotices map[string]string
 }
 
 // syncError is the implicit sync's failure, reported beside a result that was still served.

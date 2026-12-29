@@ -29,10 +29,13 @@ func TestSearchFooterOnlyShowsApplicableCoverage(t *testing.T) {
 		t.Fatalf("JSON coverage changed: %v", m)
 	}
 	_, out, _ := e.run("--no-sync", "--format", "text", "search", "evidence", "--source", "chats")
-	for _, want := range []string{"app evidence of", "media bytes not included for", "reference inspection not requested"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("missing meaningful coverage %q: %s", want, out)
-		}
+	if !strings.Contains(out, "posted by an app (names an app): 1 of 2") || strings.Contains(out, "media bytes not included") || strings.Contains(out, "reference inspection not requested") {
+		t.Errorf("a result that names an app keeps only that line: %s", out)
+	}
+	e.exec(`delete from message_app_current`)
+	_, out, _ = e.run("--no-sync", "--format", "text", "search", "evidence", "--source", "chats")
+	if !strings.Contains(out, "so whether they name an app is unknown") {
+		t.Errorf("unknown app evidence hidden: %s", out)
 	}
 	seedNotesCLI(t, e)
 	_, out, _ = e.run("--no-sync", "--format", "text", "search", "zzzznomatch")

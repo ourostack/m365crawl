@@ -241,11 +241,11 @@ func notesRoot(explicit string) (string, error) {
 		return filepath.Abs(explicit)
 	}
 	if notesPlatform != "darwin" {
-		return "", errors.New("notes: default index discovery unavailable on this platform; use --root")
+		return "", notesSourceError("OneNote's index can't be found automatically on this operating system", notesRootFix)
 	}
 	home, err := notesHome()
 	if err != nil {
-		return "", err
+		return "", notesSourceError("OneNote's index can't be found without a home directory", notesRootFix)
 	}
 	return filepath.Join(home, "Library", "Containers", "com.microsoft.onenote.mac", "Data", "Library",
 		"Application Support", "Microsoft User Data", "OneNote", "15.0", "FullTextSearchIndex"), nil
@@ -254,6 +254,10 @@ func notesRoot(explicit string) (string, error) {
 func discoverNotes(root string) ([]string, error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
+		// Windows reports a file as a directory that does not exist.
+		if _, statErr := os.Stat(root); statErr == nil {
+			err = errors.New("notes: index path is not a readable directory")
+		}
 		return nil, notesDirectoryError(err)
 	}
 	paths := []string{}
@@ -262,7 +266,7 @@ func discoverNotes(root string) ([]string, error) {
 			continue
 		}
 		if len(paths) >= 64 {
-			return nil, errors.New("notes: index directory exceeds 64 inputs")
+			return nil, notesSourceError("OneNote index directory holds more than 64 index files", "Run `m365crawl notes sync --root DIR` with a directory that holds at most 64.")
 		}
 		// Preserve unsafe candidate leaves as independent failures rather than
 		// silently excluding them and claiming the examined directory is empty.
@@ -271,11 +275,19 @@ func discoverNotes(root string) ([]string, error) {
 	return paths, nil
 }
 
+const notesRootFix = "Run `m365crawl notes sync --root DIR` with an existing index directory."
+
 func notesDirectoryError(err error) error {
 	if errors.Is(err, os.ErrNotExist) {
-		return &errs.Coded{Code: errs.CodeDBError, Exit: errs.ExitRuntime,
-			Message: "OneNote index directory not found; OneNote may not be installed here",
-			Fix:     "Open OneNote and let it build its index, or run `m365crawl notes sync --root DIR` with an existing index directory."}
+		return notesSourceError("OneNote index directory not found; OneNote may not be installed here",
+			"Open OneNote and let it build its index, or run `m365crawl notes sync --root DIR` with an existing index directory.")
 	}
-	return errors.New("notes: index directory unavailable")
+	return notesSourceError("OneNote index directory can't be read",
+		"Check that it is a directory you can read (on macOS, the app that runs m365crawl needs Full Disk Access for OneNote's own directory), or run `m365crawl notes sync --root DIR` with another one.")
+}
+
+// notesSourceError is a fault in the OneNote source. It keeps the exit and code of the archive error
+// these faults used to be reported as.
+func notesSourceError(message, fix string) error {
+	return &errs.Coded{Code: errs.CodeDBError, Exit: errs.ExitRuntime, Message: message, Fix: fix}
 }
