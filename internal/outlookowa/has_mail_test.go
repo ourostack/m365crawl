@@ -1,18 +1,25 @@
 package outlookowa
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
-func TestHasMailMatchesWhatCollectCanRead(t *testing.T) {
+func TestHasMailMatchesWhatSyncReads(t *testing.T) {
 	for variant, want := range map[string]bool{
-		"mail": true, "empty": true, "unknown": false, "multiple": false, "missing-store": false,
+		"mail": true, "empty": true, "multiple": true, "unknown": false, "missing-store": false,
 	} {
 		t.Run(variant, func(t *testing.T) {
-			dbs, err := openFixture(t, variant, true).Databases()
+			o := openFixture(t, variant, true)
+			dbs, err := o.Databases()
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got := HasMail(dbs); got != want {
 				t.Fatalf("HasMail = %v, want %v", got, want)
+			}
+			if _, err := CollectMailboxes(context.Background(), o); (err == nil) != want {
+				t.Fatalf("CollectMailboxes: %v, want readable %v", err, want)
 			}
 		})
 	}
