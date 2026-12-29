@@ -17,7 +17,7 @@ import (
 func TestPrivateImageWindowsUnknownHandleObservationsRefuse(t *testing.T) {
 	for _, boundary := range []string{"parent-as-temporary", "attributes-error", "reparse", "security-error",
 		"nil-descriptor", "invalid-descriptor", "token-error", "nil-user", "nil-user-sid", "system-error",
-		"unprotected-descriptor", "null-dacl", "public-full-control"} {
+		"administrators-error", "no-owner", "null-dacl", "public-full-control"} {
 		t.Run(boundary, func(t *testing.T) {
 			dir := privateWindowsFixture(t, "OICI", "")
 			parent, err := os.Open(dir)
@@ -67,13 +67,20 @@ func TestPrivateImageWindowsUnknownHandleObservationsRefuse(t *testing.T) {
 			case "nil-user-sid":
 				privateTokenUser = func() (*windows.Tokenuser, error) { return &windows.Tokenuser{}, nil }
 			case "system-error":
+				privateWellKnownSID = func(kind windows.WELL_KNOWN_SID_TYPE) (*windows.SID, error) {
+					if kind == windows.WinLocalSystemSid {
+						return nil, sentinel
+					}
+					return oldSID(kind)
+				}
+			case "administrators-error":
 				privateWellKnownSID = func(windows.WELL_KNOWN_SID_TYPE) (*windows.SID, error) { return nil, sentinel }
-			case "unprotected-descriptor", "null-dacl", "public-full-control":
+			case "no-owner", "null-dacl", "public-full-control":
 				user, err := oldUser()
 				if err != nil {
 					t.Fatal(err)
 				}
-				sddl := "O:" + user.User.Sid.String() + "D:(A;OICI;FA;;;" + user.User.Sid.String() + ")(A;OICI;FA;;;SY)"
+				sddl := "D:(A;OICI;FA;;;" + user.User.Sid.String() + ")(A;OICI;FA;;;SY)"
 				switch boundary {
 				case "null-dacl":
 					sddl = "O:" + user.User.Sid.String() + "D:PNO_ACCESS_CONTROL"
@@ -96,7 +103,7 @@ func TestPrivateImageWindowsUnknownHandleObservationsRefuse(t *testing.T) {
 			}
 			runtime.KeepAlive(descriptor)
 			switch boundary {
-			case "attributes-error", "security-error", "token-error", "system-error":
+			case "attributes-error", "security-error", "token-error", "system-error", "administrators-error":
 				if !errors.Is(err, sentinel) {
 					t.Fatal("native policy query failure lost its cause or admitted unknown protection", err)
 				}
@@ -138,6 +145,20 @@ func TestPrivateImageWindowsMalformedACLRefusals(t *testing.T) {
 	if !ValidateACL(data, user.User.Sid, system, true, true) {
 		t.Fatal("native private ACL fixture failed before mutation")
 	}
+	shared, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;" +
+		user.User.Sid.String() + ")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sharedACL, _, err := shared.DACL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ValidateACLInAllocation(unsafe.Pointer(shared), uint64(shared.Length()), uintptr(unsafe.Pointer(sharedACL)),
+		user.User.Sid, system, true, true) {
+		t.Fatal("snapshot rule let in Administrators")
+	}
+	runtime.KeepAlive(shared)
 	for _, corruption := range []string{"header", "empty", "truncated-second-ace", "ace-size",
 		"mask", "sid-count", "sid-revision", "nonzero-spare", "allocation-length"} {
 		t.Run(corruption, func(t *testing.T) {
