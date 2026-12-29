@@ -25,6 +25,18 @@ func TestAcquireLockWindowsContention(t *testing.T) {
 	}
 }
 
+func TestAcquireLockWindowsOnFolder(t *testing.T) {
+	profile := filepath.Join(t.TempDir(), "archive", "browser")
+	if _, err := createPrivateDirChain(profile); err != nil {
+		t.Fatal(err)
+	}
+	release, err := AcquireLock(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+}
+
 func TestAcquireLockWindowsReleaseUnlocks(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "sub", "archive.db")
 	release1, err := AcquireLock(db)

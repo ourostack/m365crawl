@@ -100,7 +100,7 @@ func checkArchiveParent(parent string) error {
 	if isDefaultArchiveDir(parent) {
 		return nil
 	}
-	reason, err := unsafeACLReason(parent, true, true)
+	reason, err := unsafeACLReason(parent, true)
 	if err != nil {
 		return err
 	}
@@ -154,7 +154,7 @@ func checkExistingArchiveFile(path string) error {
 	if info.IsDir() {
 		return &unsafeArchivePathError{kind: "archive file", path: path, reason: "it is a folder, not a file"}
 	}
-	reason, err := unsafeACLReason(path, false, true)
+	reason, err := unsafeACLReason(path, false)
 	if err != nil {
 		return err
 	}
@@ -214,8 +214,8 @@ func securePath(path string, isDir bool) error {
 }
 
 // unsafeACLReason says why a path's access list is not private, or "" when it is: only the current
-// user, SYSTEM and, when allowed, Administrators may have access.
-func unsafeACLReason(path string, isDir, allowAdministrators bool) (string, error) {
+// user, SYSTEM and Administrators, who can take ownership of any file anyway, may have access.
+func unsafeACLReason(path string, isDir bool) (string, error) {
 	// Existing custom parents are safe when their effective DACL is private, even if that privacy
 	// is inherited from a private ancestor rather than protected directly on the path itself.
 	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
@@ -230,13 +230,9 @@ func unsafeACLReason(path string, isDir, allowAdministrators bool) (string, erro
 	if err != nil {
 		return "", err
 	}
-	var administrators string
-	if allowAdministrators {
-		sid, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
-		if err != nil {
-			return "", err
-		}
-		administrators = sid.String()
+	administrators, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil {
+		return "", err
 	}
 	got := map[string]struct{}{}
 	inherited := map[string]byte{}
@@ -250,7 +246,7 @@ func unsafeACLReason(path string, isDir, allowAdministrators bool) (string, erro
 		}
 		trustee := (*windows.SID)(unsafe.Pointer(&ace.SidStart)) //nolint:gosec // Windows ACCESS_ALLOWED_ACE stores the SID inline after SidStart
 		sid := trustee.String()
-		if _, ok := want[sid]; !ok && sid != administrators {
+		if _, ok := want[sid]; !ok && sid != administrators.String() {
 			return "its access list also lets in " + trusteeName(trustee), nil
 		}
 		// Windows can split a generic inheritable grant into an effective ACE and an
@@ -380,10 +376,10 @@ func longArchivePath(path string) string {
 	return windows.UTF16ToString(buf)
 }
 
-// PrivateDir reports whether only the current user and SYSTEM can reach a directory, and whatever it
-// holds inherits that: the private-directory rule of the archive's own directory. It reads the
+// PrivateDir reports whether only the current user, SYSTEM and Administrators can reach a directory,
+// and whatever it holds inherits that: the rule an existing custom archive folder must meet. It reads the
 // directory's access list only, never its contents.
 func PrivateDir(path string) (bool, error) {
-	reason, err := unsafeACLReason(path, true, false)
+	reason, err := unsafeACLReason(path, true)
 	return err == nil && reason == "", err
 }
