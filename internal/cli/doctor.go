@@ -323,6 +323,13 @@ func lastSyncStatusCheck(r *store.RunRow) (check, bool) {
 // writableCheck proves the archive can be written without touching it: it creates and removes a
 // scratch file beside it (in the nearest existing directory when the archive dir is missing).
 func (rt *runtime) writableCheck() check {
+	if err := store.CheckArchiveForWrite(rt.dbPath); err != nil {
+		var coded *errs.Coded
+		if errors.As(err, &coded) {
+			return check{Name: "database_writable", Detail: coded.Error(), Fix: coded.Fix}
+		}
+		return check{Name: "database_writable", Detail: "cannot check archive permissions: " + err.Error(), Fix: "Check access to the archive path, or pass --db with a path you can write."}
+	}
 	dir := filepath.Dir(rt.dbPath)
 	for dir != filepath.Dir(dir) {
 		if _, err := os.Stat(dir); err == nil {

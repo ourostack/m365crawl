@@ -23,15 +23,38 @@ type unsafeArchivePathError struct {
 }
 
 func (e *unsafeArchivePathError) Error() string {
-	return fmt.Sprintf("unsafe existing %s %s", e.kind, e.path)
+	return fmt.Sprintf("unsafe existing %s %s: its access list may allow other users access or lacks the required inherited permissions", e.kind, e.path)
 }
 
 func mapArchiveOpenError(err error) error {
 	var unsafePath *unsafeArchivePathError
 	if errors.As(err, &unsafePath) {
-		return errs.DBError(err)
+		coded := errs.DBError(err)
+		coded.Fix = "Use --db in a new folder under your profile (m365crawl creates it privately), or use the default archive by removing the --db override and M365CRAWL_DB."
+		return coded
 	}
 	return err
+}
+
+// CheckArchiveForWrite checks existing archive objects without changing them.
+func CheckArchiveForWrite(path string) error {
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		if err := checkExistingArchiveFile(path + suffix); err != nil {
+			return mapArchiveOpenError(err)
+		}
+	}
+	parent := filepath.Clean(filepath.Dir(path))
+	info, err := os.Stat(parent)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return &fs.PathError{Op: "mkdir", Path: parent, Err: windows.ERROR_DIRECTORY}
+	}
+	return mapArchiveOpenError(checkArchiveParent(parent))
 }
 
 func prepareArchiveForWrite(path string) error {
@@ -61,7 +84,14 @@ func prepareArchiveDir(path string) error {
 	if isDefaultArchiveDir(parent) {
 		return securePath(parent, true)
 	}
-	ok, err := hasPrivateACL(parent, true)
+	return checkArchiveParent(parent)
+}
+
+func checkArchiveParent(parent string) error {
+	if isDefaultArchiveDir(parent) {
+		return nil
+	}
+	ok, err := hasArchiveACL(parent, true)
 	if err != nil {
 		return err
 	}
@@ -80,19 +110,12 @@ func secureLockHandle(f *os.File) error {
 }
 
 func ensurePrivateArchiveFile(path string, create bool) error {
-	info, err := os.Stat(path)
+	if err := checkExistingArchiveFile(path); err != nil {
+		return err
+	}
+	_, err := os.Stat(path)
 	switch {
 	case err == nil:
-		if info.IsDir() {
-			return &unsafeArchivePathError{kind: "archive file", path: path}
-		}
-		ok, err := hasPrivateACL(path, false)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return &unsafeArchivePathError{kind: "archive file", path: path}
-		}
 		return securePath(path, false)
 	case errors.Is(err, os.ErrNotExist):
 		if !create {
@@ -109,6 +132,27 @@ func ensurePrivateArchiveFile(path string, create bool) error {
 	default:
 		return err
 	}
+}
+
+func checkExistingArchiveFile(path string) error {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return &unsafeArchivePathError{kind: "archive file", path: path}
+	}
+	ok, err := hasArchiveACL(path, false)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return &unsafeArchivePathError{kind: "archive file", path: path}
+	}
+	return nil
 }
 
 func createPrivateDirChain(path string) (bool, error) {
@@ -161,6 +205,14 @@ func securePath(path string, isDir bool) error {
 }
 
 func hasPrivateACL(path string, isDir bool) (bool, error) {
+	return checkACL(path, isDir, false)
+}
+
+func hasArchiveACL(path string, isDir bool) (bool, error) {
+	return checkACL(path, isDir, true)
+}
+
+func checkACL(path string, isDir, allowAdministrators bool) (bool, error) {
 	// Existing custom parents are safe when their effective DACL is private, even if that privacy
 	// is inherited from a private ancestor rather than protected directly on the path itself.
 	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
@@ -178,6 +230,14 @@ func hasPrivateACL(path string, isDir bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	var administrators string
+	if allowAdministrators {
+		sid, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+		if err != nil {
+			return false, err
+		}
+		administrators = sid.String()
+	}
 	got := map[string]struct{}{}
 	inherited := map[string]byte{}
 	for i := uint16(0); i < dacl.AceCount; i++ {
@@ -189,12 +249,12 @@ func hasPrivateACL(path string, isDir bool) (bool, error) {
 			return false, nil
 		}
 		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart)).String() //nolint:gosec // Windows ACCESS_ALLOWED_ACE stores the SID inline after SidStart
-		if _, ok := want[sid]; !ok {
+		if _, ok := want[sid]; !ok && sid != administrators {
 			return false, nil
 		}
 		// Windows can split a generic inheritable grant into an effective ACE and an
 		// inheritance-only ACE. Validate the effective and child grants separately.
-		if ace.Header.AceFlags&windows.INHERIT_ONLY_ACE == 0 {
+		if _, required := want[sid]; required && ace.Header.AceFlags&windows.INHERIT_ONLY_ACE == 0 {
 			got[sid] = struct{}{}
 		}
 		if ace.Header.AceFlags&windows.NO_PROPAGATE_INHERIT_ACE == 0 {
@@ -293,7 +353,21 @@ func isDefaultArchiveDir(parent string) bool {
 		}
 		base = filepath.Join(home, "AppData", "Local")
 	}
-	return strings.EqualFold(absPath(parent), absPath(filepath.Join(base, "m365crawl")))
+	return strings.EqualFold(longArchivePath(parent), longArchivePath(filepath.Join(base, "m365crawl")))
+}
+
+func longArchivePath(path string) string {
+	path = absPath(path)
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return path
+	}
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetLongPathName(p, &buf[0], uint32(len(buf)))
+	if err != nil || n == 0 || n >= uint32(len(buf)) {
+		return path
+	}
+	return windows.UTF16ToString(buf)
 }
 
 // PrivateDir reports whether only the current user and SYSTEM can reach a directory, and whatever it

@@ -16,6 +16,11 @@ import (
 // idempotent.
 func AcquireLock(dbPath string) (release func(), err error) {
 	if err := prepareArchiveDir(dbPath); err != nil {
+		mapped := mapArchiveOpenError(err)
+		var coded *errs.Coded
+		if errors.As(mapped, &coded) {
+			return nil, mapped
+		}
 		return nil, errs.DBError(err)
 	}
 	f, err := os.OpenFile(lockPath(dbPath), os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // G304: the caller chose the archive path

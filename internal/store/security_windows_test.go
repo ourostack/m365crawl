@@ -9,12 +9,88 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"unsafe"
 
 	"github.com/ourostack/m365crawl/internal/errs"
 	"golang.org/x/sys/windows"
 )
+
+func TestArchiveParentAllowsAdministratorsAndRejectsOtherUsers(t *testing.T) {
+	for _, broad := range []bool{false, true} {
+		t.Run(fmt.Sprint(broad), func(t *testing.T) {
+			parent := filepath.Join(t.TempDir(), "custom")
+			must0(os.Mkdir(parent, 0o700))
+			admin, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const inherit = windows.OBJECT_INHERIT_ACE | windows.CONTAINER_INHERIT_ACE
+			entries := []windows.EXPLICIT_ACCESS{
+				aceForSIDWithInheritance(t, mustCurrentUserSID(t), windows.GENERIC_ALL, windows.TRUSTEE_IS_USER, inherit),
+				aceForSIDWithInheritance(t, mustSystemSID(t), windows.GENERIC_ALL, windows.TRUSTEE_IS_USER, inherit),
+				aceForSIDWithInheritance(t, admin, windows.GENERIC_ALL, windows.TRUSTEE_IS_WELL_KNOWN_GROUP, inherit),
+			}
+			if broad {
+				entries = append(entries, aceForSIDWithInheritance(t, mustWorldSID(t), windows.GENERIC_ALL, windows.TRUSTEE_IS_WELL_KNOWN_GROUP, inherit))
+			}
+			setACL(t, parent, entries...)
+			db := filepath.Join(parent, "archive.db")
+			err = CheckArchiveForWrite(db)
+			if broad {
+				var coded *errs.Coded
+				if !errors.As(err, &coded) || !strings.Contains(err.Error(), "other users") || !strings.Contains(coded.Fix, "new folder") {
+					t.Fatalf("check = %v, want actionable refusal", err)
+				}
+				assertOpenDBError(t, db)
+				assertNoArchiveArtifacts(t, db)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			st, err := Open(context.Background(), db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = st.Close()
+		})
+	}
+}
+
+func TestDefaultArchiveDirShortPath(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "a long folder name")
+	parent := filepath.Join(base, "m365crawl")
+	must0(os.MkdirAll(parent, 0o700))
+	t.Setenv("LOCALAPPDATA", base)
+	p, err := windows.UTF16PtrFromString(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetShortPathName(p, &buf[0], uint32(len(buf)))
+	if err != nil || n == 0 || n >= uint32(len(buf)) {
+		t.Skip("short names unavailable on this volume")
+	}
+	short := windows.UTF16ToString(buf)
+	if strings.EqualFold(short, parent) {
+		t.Skip("volume did not create an 8.3 name")
+	}
+	if !isDefaultArchiveDir(short) {
+		t.Fatal("short path was not recognized as the default archive directory")
+	}
+	setBroadACL(t, parent)
+	db := filepath.Join(short, "archive.db")
+	if err := CheckArchiveForWrite(db); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+}
 
 func TestOpenRejectsNonInheritingPrivateCustomParent(t *testing.T) {
 	for _, flags := range []uint32{0, windows.OBJECT_INHERIT_ACE, windows.CONTAINER_INHERIT_ACE, windows.OBJECT_INHERIT_ACE | windows.CONTAINER_INHERIT_ACE | windows.NO_PROPAGATE_INHERIT_ACE} {
@@ -44,6 +120,9 @@ func TestOpenRejectsUnsafeExistingSQLiteSidecarsBeforeSQLiteOpen(t *testing.T) {
 			content := []byte("synthetic existing sidecar")
 			must0(os.WriteFile(sidecar, content, 0o600))
 			setBroadACL(t, sidecar)
+			if err := CheckArchiveForWrite(dbPath); err == nil {
+				t.Fatal("doctor check accepted an unsafe sidecar")
+			}
 			assertOpenDBError(t, dbPath)
 			got, err := os.ReadFile(sidecar) //nolint:gosec // sidecar is created by this test under t.TempDir
 			if err != nil || !bytes.Equal(got, content) {
