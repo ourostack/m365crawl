@@ -14,10 +14,11 @@ import (
 // AcquireLock takes the exclusive, non-blocking run lock on <dbPath>.lock. A second holder gets
 // the coded `locked` error at once. The lock is also released if the process dies. release is
 // idempotent. The browser takes the same lock on its profile, which is a folder, so the archive
-// file checks don't apply to one.
+// file checks don't apply to one. A side lock is checked as the archive it belongs to, because securing
+// the default folder would otherwise hide that an archive in it was open to others.
 func AcquireLock(dbPath string) (release func(), err error) {
 	if info, err := os.Stat(dbPath); err != nil || !info.IsDir() {
-		if err := CheckArchiveForWrite(dbPath); err != nil {
+		if err := CheckArchiveForWrite(lockedArchive(dbPath)); err != nil {
 			var coded *errs.Coded
 			if errors.As(err, &coded) {
 				return nil, err

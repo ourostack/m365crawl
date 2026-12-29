@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/ourostack/m365crawl/internal/errs"
@@ -31,26 +32,39 @@ func mapArchiveOpenError(err error) error {
 	var unsafePath *unsafeArchivePathError
 	if errors.As(err, &unsafePath) {
 		coded := errs.DBError(err)
-		coded.Fix = "Point --db or M365CRAWL_DB at a new folder" + newArchiveExample() + "; m365crawl creates the folder so that other users can't open it. Or remove --db and M365CRAWL_DB to use the default archive."
+		coded.Fix = "Point --db or M365CRAWL_DB at a new folder" + newArchiveExample() + "; m365crawl creates the folder so that other users can't open it, and starts an empty archive there. Anything in the refused folder stays as it is."
+		if unsafePath.kind != "archive file" || !isDefaultArchiveDir(filepath.Dir(unsafePath.path)) {
+			coded.Fix += " Or remove --db and M365CRAWL_DB to use the default archive."
+		}
 		return coded
 	}
 	return err
 }
 
+// newArchiveExample names a folder that doesn't exist yet: an existing one may be refused too.
 func newArchiveExample() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
-	return ", such as " + filepath.Join(home, "m365crawl-archive", "m365crawl.db")
+	name := "m365crawl-archive"
+	for n := 2; ; n++ {
+		dir := filepath.Join(home, name)
+		_, err := os.Lstat(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			return ", such as " + filepath.Join(dir, "m365crawl.db")
+		}
+		if err != nil {
+			return ""
+		}
+		name = fmt.Sprintf("m365crawl-archive-%d", n)
+	}
 }
 
 // CheckArchiveForWrite checks existing archive objects without changing them.
 func CheckArchiveForWrite(path string) error {
-	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
-		if err := checkExistingArchiveFile(path + suffix); err != nil {
-			return mapArchiveOpenError(err)
-		}
+	if err := checkArchiveFiles(path); err != nil {
+		return mapArchiveOpenError(err)
 	}
 	parent := filepath.Clean(filepath.Dir(path))
 	info, err := os.Stat(parent)
@@ -66,11 +80,48 @@ func CheckArchiveForWrite(path string) error {
 	return mapArchiveOpenError(checkArchiveParent(parent))
 }
 
+func checkArchiveFiles(path string) error {
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		if err := checkExistingArchiveFile(path + suffix); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// lockedArchive returns the archive that a side lock such as <db>.sync-pending belongs to.
+func lockedArchive(path string) string {
+	dir, name := filepath.Split(path)
+	for _, mark := range []string{".sync-pending", ".short-writer", ".workiq-run-"} {
+		if i := strings.LastIndex(name, mark); i > 0 {
+			return dir + name[:i]
+		}
+	}
+	return path
+}
+
+// checkArchivesBeside checks the archives that share the default folder with a browser profile,
+// whose path doesn't say which of them it is used for.
+func checkArchivesBeside(parent string) error {
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.EqualFold(filepath.Ext(entry.Name()), ".db") {
+			if err := checkArchiveFiles(filepath.Join(parent, entry.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func prepareArchiveForWrite(path string) error {
 	// Inspect existing files before securing the default parent: Windows can propagate
 	// a parent's ACL changes to children, masking an unsafe pre-existing inherited ACL.
 	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
-		if err := ensurePrivateArchiveFile(path+suffix, false); err != nil {
+		if err := whileFileSettles(func() error { return ensurePrivateArchiveFile(path+suffix, false) }); err != nil {
 			return err
 		}
 	}
@@ -91,6 +142,11 @@ func prepareArchiveDir(path string) error {
 		return nil
 	}
 	if isDefaultArchiveDir(parent) {
+		if filepath.Base(path) == "browser" {
+			if err := checkArchivesBeside(parent); err != nil {
+				return err
+			}
+		}
 		return securePath(parent, true)
 	}
 	return checkArchiveParent(parent)
@@ -119,7 +175,7 @@ func secureLockHandle(f *os.File) error {
 }
 
 func ensurePrivateArchiveFile(path string, create bool) error {
-	if err := checkExistingArchiveFile(path); err != nil {
+	if err := checkArchiveFileOnce(path); err != nil {
 		return err
 	}
 	_, err := os.Stat(path)
@@ -143,7 +199,34 @@ func ensurePrivateArchiveFile(path string, create bool) error {
 	}
 }
 
+var (
+	archiveFileACLReason = unsafeACLReason
+	settleWait           = 10 * time.Millisecond
+)
+
+const settleTries = 20
+
+// whileFileSettles retries a check of a file that another run's SQLite may be deleting. Windows
+// denies access to such a file until the last handle closes, and then it is gone, which is fine.
+func whileFileSettles(check func() error) error {
+	for try := 1; ; try++ {
+		err := check()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		var unsafePath *unsafeArchivePathError
+		if err == nil || errors.As(err, &unsafePath) || try == settleTries {
+			return err
+		}
+		time.Sleep(settleWait)
+	}
+}
+
 func checkExistingArchiveFile(path string) error {
+	return whileFileSettles(func() error { return checkArchiveFileOnce(path) })
+}
+
+func checkArchiveFileOnce(path string) error {
 	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -154,7 +237,7 @@ func checkExistingArchiveFile(path string) error {
 	if info.IsDir() {
 		return &unsafeArchivePathError{kind: "archive file", path: path, reason: "it is a folder, not a file"}
 	}
-	reason, err := unsafeACLReason(path, false)
+	reason, err := archiveFileACLReason(path, false)
 	if err != nil {
 		return err
 	}

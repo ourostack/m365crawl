@@ -272,6 +272,110 @@ func TestOpenRejectsUnsafeInheritedFilesInWindowsDefaultParent(t *testing.T) {
 	}
 }
 
+func TestSideLocksRefuseUnsafeArchiveInDefaultParent(t *testing.T) {
+	for _, suffix := range []string{"", "-wal"} {
+		for _, lock := range []string{"archive.db.sync-pending", "archive.db.short-writer", "archive.db.workiq-run-00ff", "browser"} {
+			t.Run(lock+suffix, func(t *testing.T) {
+				base := t.TempDir()
+				t.Setenv("LOCALAPPDATA", base)
+				parent := filepath.Join(base, "m365crawl")
+				must0(os.Mkdir(parent, 0o700))
+				setBroadInheritableACL(t, parent)
+				db := filepath.Join(parent, "archive.db")
+				must0(os.WriteFile(db, nil, 0o600))
+				if suffix != "" {
+					must0(securePath(db, false))
+					must0(os.WriteFile(db+suffix, nil, 0o600))
+				}
+				release, err := AcquireLock(filepath.Join(parent, lock))
+				if err == nil {
+					release()
+					t.Fatal("lock accepted an archive other users can open")
+				}
+				var coded *errs.Coded
+				if !errors.As(err, &coded) || coded.Code != errs.CodeDBError || strings.Contains(coded.Fix, "default archive") {
+					t.Fatalf("err = %v, want db_error that doesn't recommend the refused folder", err)
+				}
+				assertWorldTrustee(t, db+suffix)
+				assertOpenDBError(t, db)
+			})
+		}
+	}
+}
+
+func TestBrowserLockSecuresDefaultParentWithoutArchive(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("LOCALAPPDATA", base)
+	parent := filepath.Join(base, "m365crawl")
+	must0(os.Mkdir(parent, 0o700))
+	setBroadInheritableACL(t, parent)
+	release, err := AcquireLock(filepath.Join(parent, "browser"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	assertCurrentUserAndSystemOnly(t, parent)
+}
+
+func TestArchiveCheckWaitsForFileBeingDeleted(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "private")
+	must0(os.Mkdir(parent, 0o700))
+	setInheritableCurrentUserAndSystemOnly(t, parent)
+	db := filepath.Join(parent, "archive.db")
+	wal := db + "-wal"
+	oldReason, oldWait := archiveFileACLReason, settleWait
+	t.Cleanup(func() { archiveFileACLReason, settleWait = oldReason, oldWait })
+	settleWait = 0
+	for name, prepare := range map[string]func() error{
+		"check":   func() error { return CheckArchiveForWrite(db) },
+		"prepare": func() error { return prepareArchiveForWrite(db) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			must0(os.WriteFile(wal, nil, 0o600))
+			calls := 0
+			archiveFileACLReason = func(path string, isDir bool) (string, error) {
+				if path != wal {
+					return oldReason(path, isDir)
+				}
+				if calls++; calls == 2 {
+					must0(os.Remove(wal))
+				}
+				return "", windows.ERROR_ACCESS_DENIED
+			}
+			if err := prepare(); err != nil || calls != 2 {
+				t.Fatalf("a companion deleted during the check: %v after %d reads", err, calls)
+			}
+			must0(os.WriteFile(wal, nil, 0o600))
+			archiveFileACLReason = func(string, bool) (string, error) { return "", windows.ERROR_ACCESS_DENIED }
+			if err := prepare(); !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+				t.Fatalf("a companion that stays unreadable: %v", err)
+			}
+		})
+	}
+}
+
+func TestRefusalSuggestsFolderThatDoesNotExist(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
+	for _, want := range []string{"m365crawl-archive", "m365crawl-archive-2", "m365crawl-archive-3"} {
+		parent := filepath.Join(home, want)
+		if got := newArchiveExample(); got != ", such as "+filepath.Join(parent, "m365crawl.db") {
+			t.Fatalf("suggestion = %q, want %s", got, want)
+		}
+		must0(os.Mkdir(parent, 0o700))
+		setBroadACL(t, parent)
+	}
+}
+
+func setBroadInheritableACL(t *testing.T, path string) {
+	t.Helper()
+	setACL(t, path,
+		aceForSIDWithInheritance(t, mustCurrentUserSID(t), windows.GENERIC_ALL, windows.TRUSTEE_IS_USER, windows.OBJECT_INHERIT_ACE|windows.CONTAINER_INHERIT_ACE),
+		aceForSIDWithInheritance(t, mustWorldSID(t), windows.GENERIC_ALL, windows.TRUSTEE_IS_WELL_KNOWN_GROUP, windows.OBJECT_INHERIT_ACE|windows.CONTAINER_INHERIT_ACE),
+	)
+}
+
 func assertOpenDBError(t *testing.T, dbPath string) {
 	t.Helper()
 	st, err := Open(context.Background(), dbPath)
