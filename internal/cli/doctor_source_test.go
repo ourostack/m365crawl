@@ -68,13 +68,13 @@ func TestDoctorWithoutReadableSourcesStillFails(t *testing.T) {
 				root = outlookProfiles(t, "Main")
 				path := filepath.Join(root, "Main", "HxStore.hxd")
 				if source == "unsupported" {
-					b, err := os.ReadFile(path)
+					b, err := os.ReadFile(path) //nolint:gosec // G304: a synthetic fixture in a test temp dir
 					if err != nil {
 						t.Fatal(err)
 					}
 
 					b[0] = 'Z'
-					if err := os.WriteFile(path, b, 0o600); err != nil {
+					if err := os.WriteFile(path, b, 0o600); err != nil { //nolint:gosec // G703: the synthetic fixture path is constructed above
 						t.Fatal(err)
 					}
 				} else {
@@ -132,22 +132,50 @@ func TestDoctorDefaultOutlookWithoutTeams(t *testing.T) {
 	}
 }
 
+func TestDoctorNativeOutlookCachePermissionDenied(t *testing.T) {
+	skipIfRoot(t)
+	e := newEnv(t)
+	e.root = filepath.Join(t.TempDir(), "missing-teams")
+	root := createdOWARoot(t)
+	copyTree(t, filepath.Join("..", "..", "testdata", "outlook-owa-calendar-local-fixture", "calendar"), filepath.Join(root, "Default"))
+	path := filepath.Join(root, "Default", "IndexedDB", "https_outlook.office.com_0.indexeddb.leveldb", "CURRENT")
+	if err := os.Chmod(path, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+	code, _, stderr := e.run("--outlook-root", root, "doctor")
+	if code != 3 {
+		t.Fatalf("unreadable native cache: exit %d: %s", code, stderr)
+	}
+}
+
 func TestDoctorNativeOutlookWithoutTeams(t *testing.T) {
-	for _, present := range []bool{false, true} {
-		t.Run(map[bool]string{false: "empty", true: "readable"}[present], func(t *testing.T) {
+	for _, state := range []string{"empty", "readable", "unreadable"} {
+		t.Run(state, func(t *testing.T) {
 			e := newEnv(t)
 			e.root = filepath.Join(t.TempDir(), "missing-teams")
 			root := createdOWARoot(t)
-			if present {
+			if state != "empty" {
 				copyTree(t, filepath.Join("..", "..", "testdata", "outlook-owa-calendar-local-fixture", "calendar"), filepath.Join(root, "Default"))
 			}
-			rt := &runtime{outlookOn: true, outlookRoot: root}
-			if got := rt.readableOutlookSource(); got != present {
-				t.Fatalf("native source readable = %v, want %v", got, present)
+			if state == "unreadable" {
+				path := filepath.Join(root, "Default", "IndexedDB", "https_outlook.office.com_0.indexeddb.leveldb", "CURRENT")
+				if err := os.WriteFile(path, []byte("MANIFEST-999999\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
-			if present {
+			rt := &runtime{outlookOn: true, outlookRoot: root}
+			readable := state == "readable"
+			if got := rt.readableOutlookSource(); got != readable {
+				t.Fatalf("native source readable = %v, want %v", got, readable)
+			}
+			if state != "empty" {
 				code, _, stderr := e.run("--outlook-root", root, "doctor")
-				if code != 0 {
+				want := 3
+				if readable {
+					want = 0
+				}
+				if code != want {
 					t.Fatalf("native Outlook-only doctor: exit %d: %s", code, stderr)
 				}
 			}
