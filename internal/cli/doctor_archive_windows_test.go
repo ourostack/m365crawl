@@ -70,11 +70,11 @@ func TestDoctorAndSyncAgreeOnArchiveParentACL(t *testing.T) {
 			code, cs, _ := doctorChecksFor(t, e)
 			check := cs["database_writable"]
 			if broad {
-				if code != 3 || check["ok"] != false || !strings.Contains(check["detail"].(string), "other users") || !strings.Contains(check["fix"].(string), "new folder") {
+				if code != 3 || check["ok"] != false || !strings.Contains(check["detail"].(string), "also lets in Everyone") || !strings.Contains(check["fix"].(string), "new folder") {
 					t.Fatalf("doctor: exit %d, check %v", code, check)
 				}
 				code, _, stderr := e.run("sync", "--format", "text")
-				if code == 0 || !strings.Contains(stderr, "other users") || !strings.Contains(stderr, "new folder") {
+				if code == 0 || !strings.Contains(stderr, "also lets in Everyone") || !strings.Contains(stderr, "new folder") {
 					t.Fatalf("sync: exit %d, stderr %s", code, stderr)
 				}
 				if _, err := os.Stat(e.db); !os.IsNotExist(err) {

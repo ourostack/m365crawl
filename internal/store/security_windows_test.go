@@ -49,7 +49,7 @@ func TestArchiveParentAllowsAdministratorsAndRejectsOtherUsers(t *testing.T) {
 			err = CheckArchiveForWrite(db)
 			if broad {
 				var coded *errs.Coded
-				if !errors.As(err, &coded) || !strings.Contains(err.Error(), "other users") || !strings.Contains(coded.Fix, "new folder") {
+				if !errors.As(err, &coded) || !strings.Contains(err.Error(), "also lets in Everyone") || !strings.Contains(coded.Fix, "new folder") {
 					t.Fatalf("check = %v, want actionable refusal", err)
 				}
 				assertOpenDBError(t, db)
