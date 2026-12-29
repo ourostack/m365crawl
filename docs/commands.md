@@ -908,6 +908,7 @@ Result: `{"ok", "checks": [{"name", "ok", "warn"?, "detail", "fix"}]}`. Exit 3 (
 | --- | --- |
 | `teams_installed`, `full_disk_access`, `teams_origin` | The Teams cache exists and can be read. See [full-disk-access.md](full-disk-access.md). On Windows `full_disk_access` is `ok: true` with detail `not applicable on Windows; Teams cache is under LocalCache, not TCC-protected.` |
 | `archive_newer` | Fails when a newer m365crawl wrote the archive. |
+| `database_writable` | Checks whether the archive path is writable. On Windows it also checks the existing custom parent, archive and SQLite sidecars against the same privacy requirements as sync, without changing their permissions. |
 | `archive_upgrade`, `last_sync_status` | Warnings about the archive and the last sync. |
 | `vacuum_pending` | A warning while an archive an older version wrote still needs its one-time rewrite (`VACUUM`), with the free space it needs on the archive's disk (twice the archive) and, when short, how much is free. The next `m365crawl sync` with enough space runs it. |
 | `calendar_cache` | Warns when an account has no Teams calendar in the archive or the newest Teams calendar cache is more than 7 days old. |
