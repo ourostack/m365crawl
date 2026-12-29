@@ -92,6 +92,34 @@ func TestDefaultArchiveDirShortPath(t *testing.T) {
 	_ = st.Close()
 }
 
+func TestCustomArchiveParentShortPath(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "a long custom folder name")
+	must0(os.Mkdir(parent, 0o700))
+	setInheritableCurrentUserAndSystemOnly(t, parent)
+	p, err := windows.UTF16PtrFromString(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetShortPathName(p, &buf[0], uint32(len(buf)))
+	if err != nil || n == 0 || n >= uint32(len(buf)) {
+		t.Skip("short names unavailable on this volume")
+	}
+	short := windows.UTF16ToString(buf)
+	if strings.EqualFold(short, parent) {
+		t.Skip("volume did not create an 8.3 name")
+	}
+	db := filepath.Join(short, "archive.db")
+	if err := CheckArchiveForWrite(db); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+}
+
 func TestOpenRejectsNonInheritingPrivateCustomParent(t *testing.T) {
 	for _, flags := range []uint32{0, windows.OBJECT_INHERIT_ACE, windows.CONTAINER_INHERIT_ACE, windows.OBJECT_INHERIT_ACE | windows.CONTAINER_INHERIT_ACE | windows.NO_PROPAGATE_INHERIT_ACE} {
 		t.Run(fmt.Sprint(flags), func(t *testing.T) {
@@ -220,6 +248,10 @@ func TestOpenRejectsUnsafeInheritedFilesInWindowsDefaultParent(t *testing.T) {
 			)
 			dbPath := filepath.Join(parent, "archive.db")
 			must0(os.WriteFile(dbPath+suffix, nil, 0o600))
+			if release, err := AcquireLock(dbPath); err == nil {
+				release()
+				t.Fatal("lock accepted an unsafe inherited archive or sidecar")
+			}
 			assertOpenDBError(t, dbPath)
 			assertWorldTrustee(t, dbPath+suffix)
 		})
