@@ -36,7 +36,7 @@ func (c *contentSigninCmd) Run(rt *runtime) error {
 		if err := agreement.agree(rt, kind); err != nil {
 			return contentSigninError(err, rt.contentCommand("signin", c.URL))
 		}
-		result, err := rt.signinEngage(browser.LaunchOptions{Exe: exe, Kind: kind, Profile: browser.ProfileDir(rt.dbPath)})
+		result, err := rt.signinEngage(browser.LaunchOptions{Exe: exe, Kind: kind, Profile: browser.ProfileDir(rt.dbPath), Archive: rt.dbPath})
 		if err != nil {
 			return err
 		}

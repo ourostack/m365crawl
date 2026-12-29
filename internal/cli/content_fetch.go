@@ -95,7 +95,7 @@ func (c *contentFetchOptions) run(rt *runtime, kind string, selection *string) e
 	previous := rt.ctx
 	rt.ctx = ctx
 	defer func() { rt.ctx = previous }()
-	report, err := rt.fetchCloud(request, browser.LaunchOptions{Exe: exe, Kind: browserKind, Profile: browser.ProfileDir(rt.dbPath), Headless: true})
+	report, err := rt.fetchCloud(request, browser.LaunchOptions{Exe: exe, Kind: browserKind, Profile: browser.ProfileDir(rt.dbPath), Archive: rt.dbPath, Headless: true})
 	if err != nil {
 		return rt.contentError(err)
 	}

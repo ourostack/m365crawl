@@ -13,12 +13,17 @@ import (
 
 // AcquireLock takes the exclusive, non-blocking run lock on <dbPath>.lock. A second holder gets
 // the coded `locked` error at once. The lock is also released if the process dies. release is
-// idempotent. The browser takes the same lock on its profile, which is a folder, so the archive
-// file checks don't apply to one. A side lock is checked as the archive it belongs to, because securing
-// the default folder would otherwise hide that an archive in it was open to others.
+// idempotent. A side lock is checked as the archive it belongs to.
 func AcquireLock(dbPath string) (release func(), err error) {
-	if info, err := os.Stat(dbPath); err != nil || !info.IsDir() {
-		if err := CheckArchiveForWrite(lockedArchive(dbPath)); err != nil {
+	return AcquireLockFor(dbPath, lockedArchive(dbPath))
+}
+
+// AcquireLockFor takes the run lock on <path>.lock for a command that uses archive, which may be
+// empty. The archive is checked first, because securing the default folder would otherwise hide
+// that the archive in it was open to others.
+func AcquireLockFor(path, archive string) (release func(), err error) {
+	if archive != "" {
+		if err := CheckArchiveForWrite(archive); err != nil {
 			var coded *errs.Coded
 			if errors.As(err, &coded) {
 				return nil, err
@@ -26,7 +31,7 @@ func AcquireLock(dbPath string) (release func(), err error) {
 			return nil, errs.DBError(err)
 		}
 	}
-	if err := prepareArchiveDir(dbPath); err != nil {
+	if err := prepareArchiveDir(path); err != nil {
 		mapped := mapArchiveOpenError(err)
 		var coded *errs.Coded
 		if errors.As(mapped, &coded) {
@@ -34,7 +39,7 @@ func AcquireLock(dbPath string) (release func(), err error) {
 		}
 		return nil, errs.DBError(err)
 	}
-	f, err := os.OpenFile(lockPath(dbPath), os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // G304: the caller chose the archive path
+	f, err := os.OpenFile(lockPath(path), os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // G304: the caller chose the archive path
 	if err != nil {
 		return nil, errs.DBError(err)
 	}
@@ -45,7 +50,7 @@ func AcquireLock(dbPath string) (release func(), err error) {
 	if err := lockFileEx(f); err != nil {
 		_ = f.Close()
 		if isLockContention(err) {
-			return nil, errs.Locked("another m365crawl run holds the archive lock " + lockPath(dbPath))
+			return nil, errs.Locked("another m365crawl run holds the archive lock " + lockPath(path))
 		}
 		return nil, errs.DBError(err)
 	}

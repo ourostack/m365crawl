@@ -33,9 +33,6 @@ func mapArchiveOpenError(err error) error {
 	if errors.As(err, &unsafePath) {
 		coded := errs.DBError(err)
 		coded.Fix = "Point --db or M365CRAWL_DB at a new folder" + newArchiveExample() + "; m365crawl creates the folder so that other users can't open it, and starts an empty archive there. Anything in the refused folder stays as it is."
-		if unsafePath.kind != "archive file" || !isDefaultArchiveDir(filepath.Dir(unsafePath.path)) {
-			coded.Fix += " Or remove --db and M365CRAWL_DB to use the default archive."
-		}
 		return coded
 	}
 	return err
@@ -100,23 +97,6 @@ func lockedArchive(path string) string {
 	return path
 }
 
-// checkArchivesBeside checks the archives that share the default folder with a browser profile,
-// whose path doesn't say which of them it is used for.
-func checkArchivesBeside(parent string) error {
-	entries, err := os.ReadDir(parent)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() && strings.EqualFold(filepath.Ext(entry.Name()), ".db") {
-			if err := checkArchiveFiles(filepath.Join(parent, entry.Name())); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 func prepareArchiveForWrite(path string) error {
 	// Inspect existing files before securing the default parent: Windows can propagate
 	// a parent's ACL changes to children, masking an unsafe pre-existing inherited ACL.
@@ -142,11 +122,6 @@ func prepareArchiveDir(path string) error {
 		return nil
 	}
 	if isDefaultArchiveDir(parent) {
-		if filepath.Base(path) == "browser" {
-			if err := checkArchivesBeside(parent); err != nil {
-				return err
-			}
-		}
 		return securePath(parent, true)
 	}
 	return checkArchiveParent(parent)

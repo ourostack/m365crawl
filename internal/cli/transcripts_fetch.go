@@ -272,7 +272,7 @@ func (c *transcriptsFetchCmd) fetch(rt *runtime, parts []transcripts.Part, res *
 	defer cancel()
 	now := transcriptsNow()
 	rt.progressLine(fmt.Sprintf("starting a headless %s to fetch %s", browserName(kind), plural(len(parts), "part", "parts")))
-	page, closer, err := openBrowser(ctx, browser.LaunchOptions{Exe: exe, Kind: kind, Profile: browser.ProfileDir(rt.dbPath), Headless: true})
+	page, closer, err := openBrowser(ctx, browser.LaunchOptions{Exe: exe, Kind: kind, Profile: browser.ProfileDir(rt.dbPath), Archive: rt.dbPath, Headless: true})
 	if err != nil {
 		return transcripts.FetchSummary{}, c.runErr(rt, ctx, err)
 	}
@@ -502,7 +502,7 @@ func (c *transcriptsSigninCmd) Run(rt *runtime) error {
 func (rt *runtime) signinWindow(exe string, kind browser.Kind, host, site string) (result *signinResult, err error) {
 	rt.progressLine(fmt.Sprintf("opening a visible %s window with m365crawl's own browser profile", browserName(kind)))
 	target := url.URL{Scheme: "https", Host: host, Path: site + "/"}
-	page, closer, err := openBrowser(rt.ctx, browser.LaunchOptions{Exe: exe, Kind: kind, Profile: browser.ProfileDir(rt.dbPath), StartURL: target.String()})
+	page, closer, err := openBrowser(rt.ctx, browser.LaunchOptions{Exe: exe, Kind: kind, Profile: browser.ProfileDir(rt.dbPath), Archive: rt.dbPath, StartURL: target.String()})
 	if err != nil {
 		return nil, err
 	}

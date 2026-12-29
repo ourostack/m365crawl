@@ -274,7 +274,7 @@ func TestOpenRejectsUnsafeInheritedFilesInWindowsDefaultParent(t *testing.T) {
 
 func TestSideLocksRefuseUnsafeArchiveInDefaultParent(t *testing.T) {
 	for _, suffix := range []string{"", "-wal"} {
-		for _, lock := range []string{"archive.db.sync-pending", "archive.db.short-writer", "archive.db.workiq-run-00ff", "browser"} {
+		for _, lock := range []string{"archive.db.sync-pending", "archive.db.short-writer", "archive.db.workiq-run-00ff"} {
 			t.Run(lock+suffix, func(t *testing.T) {
 				base := t.TempDir()
 				t.Setenv("LOCALAPPDATA", base)
@@ -303,18 +303,44 @@ func TestSideLocksRefuseUnsafeArchiveInDefaultParent(t *testing.T) {
 	}
 }
 
-func TestBrowserLockSecuresDefaultParentWithoutArchive(t *testing.T) {
-	base := t.TempDir()
-	t.Setenv("LOCALAPPDATA", base)
-	parent := filepath.Join(base, "m365crawl")
-	must0(os.Mkdir(parent, 0o700))
-	setBroadInheritableACL(t, parent)
-	release, err := AcquireLock(filepath.Join(parent, "browser"))
-	if err != nil {
-		t.Fatal(err)
+// The browser's lock is judged by the archive the command uses, whatever it is called and whichever
+// of its files exist, and by no other file in the folder.
+func TestBrowserLockChecksTheArchiveInUse(t *testing.T) {
+	for _, c := range []struct {
+		archive, unsafe string
+		refused         bool
+	}{
+		{"archive.sqlite", "archive.sqlite", true},
+		{"archive.db", "archive.db-wal", true},
+		{"archive.db", "backup.db", false},
+		{"archive.db", "", false},
+	} {
+		t.Run(c.archive+" with unsafe "+c.unsafe, func(t *testing.T) {
+			base := t.TempDir()
+			t.Setenv("LOCALAPPDATA", base)
+			parent := filepath.Join(base, "m365crawl")
+			must0(os.Mkdir(parent, 0o700))
+			setBroadInheritableACL(t, parent)
+			if c.unsafe != "" {
+				must0(os.WriteFile(filepath.Join(parent, c.unsafe), nil, 0o600))
+			}
+			release, err := AcquireLockFor(filepath.Join(parent, "browser"), filepath.Join(parent, c.archive))
+			if !c.refused {
+				if err != nil {
+					t.Fatal(err)
+				}
+				release()
+				assertCurrentUserAndSystemOnly(t, parent)
+				return
+			}
+			if err == nil {
+				release()
+				t.Fatal("lock accepted an archive other users can open")
+			}
+			assertWorldTrustee(t, filepath.Join(parent, c.unsafe))
+			assertOpenDBError(t, filepath.Join(parent, c.archive))
+		})
 	}
-	release()
-	assertCurrentUserAndSystemOnly(t, parent)
 }
 
 func TestArchiveCheckWaitsForFileBeingDeleted(t *testing.T) {

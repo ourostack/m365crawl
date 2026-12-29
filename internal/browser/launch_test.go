@@ -242,8 +242,9 @@ func TestLaunchLockErrorPassesThrough(t *testing.T) {
 	old := acquireLock
 	t.Cleanup(func() { acquireLock = old })
 	boom := errors.New("boom")
-	acquireLock = func(string) (func(), error) { return nil, boom }
-	if _, err := Launch(context.Background(), LaunchOptions{}); !errors.Is(err, boom) {
+	var archive string
+	acquireLock = func(_, a string) (func(), error) { archive = a; return nil, boom }
+	if _, err := Launch(context.Background(), LaunchOptions{Archive: "a.db"}); !errors.Is(err, boom) || archive != "a.db" {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -398,7 +399,7 @@ func TestLaunchPidFileWriteFails(t *testing.T) {
 func TestLaunchProfileDirFails(t *testing.T) {
 	old := acquireLock
 	t.Cleanup(func() { acquireLock = old })
-	acquireLock = func(string) (func(), error) { return func() {}, nil }
+	acquireLock = func(string, string) (func(), error) { return func() {}, nil }
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
