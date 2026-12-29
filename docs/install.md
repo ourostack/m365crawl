@@ -12,7 +12,7 @@ The default channel is the **stable 1.x release**, not an alpha or a release can
 brew install ourostack/tap/m365crawl
 ```
 
-Published macOS binaries are always Developer ID signed and notarized by Apple; the release workflow fails rather than ship an unsigned build. The Homebrew cask clears the quarantine flag after install.
+Published macOS binaries are always Developer ID signed and notarized by Apple; the release workflow fails rather than ship an unsigned build.
 
 Without Homebrew, download `m365crawl_<version>_darwin_arm64.tar.gz` (Apple silicon) or `m365crawl_<version>_darwin_amd64.tar.gz` (Intel) and `checksums.txt` from [GitHub Releases](https://github.com/ourostack/m365crawl/releases). Check the download, then unpack it:
 

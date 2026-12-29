@@ -86,8 +86,8 @@ func TestMessageMediaCoverageSurvivesProjectionAndWatch(t *testing.T) {
 						t.Fatalf("%s failed: %d %s", format, code, stderr)
 					}
 					if format == "text" {
-						if !strings.Contains(out, "media bytes not included") || !strings.Contains(out, "reference inspection not requested") {
-							t.Fatalf("text silently implied complete media: %s", out)
+						if want := route.name != "search"; strings.Contains(out, "media bytes not included") != want || strings.Contains(out, "reference inspection not requested") != want {
+							t.Fatalf("text media lines of %s: %s", route.name, out)
 						}
 					} else if !strings.Contains(out, "media_coverage") || !strings.Contains(out, "not_included") ||
 						!strings.Contains(out, "not_requested") {

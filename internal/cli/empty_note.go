@@ -176,9 +176,33 @@ func (rt *runtime) calendarEmptyNote(st *store.Store, from, to time.Time, gap, f
 	case !to.After(start) || !from.Before(end):
 		return "no " + what + ": the range is outside the archived calendar, which covers " + day(start) + " to " + day(end), nil
 	case gap:
-		return "no " + what + " in the covered part of the range, and part of it is not covered (uncovered_days), so a missing " + what + " is not evidence", nil
+		return calendarGapNote(what), nil
 	case filtered:
 		return "no " + what + " in the range matched the filters", nil
 	}
 	return "no " + what + " in the range", nil
+}
+
+func calendarGapNote(what string) string {
+	return "no " + what + " in the covered part of the range, and part of it is not covered (uncovered_days), so a missing " + what + " is not evidence"
+}
+
+// calendarEmptyText replaces calendarGapNote in text output, where a day that one calendar lacks and
+// another covers is covered: only noData, the days no calendar covers, are missing. Empty for any
+// other note.
+func calendarEmptyText(note, what string, filtered bool, noData []string) string {
+	if note != calendarGapNote(what) {
+		return ""
+	}
+	text := "no " + what + " in the range"
+	if len(noData) > 0 {
+		text = "no " + what + " on the days a calendar covers"
+	}
+	if filtered {
+		text += " matched the filters"
+	}
+	if len(noData) > 0 {
+		text += "; no calendar covers the rest, so they may hold some"
+	}
+	return text
 }

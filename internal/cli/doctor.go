@@ -19,6 +19,8 @@ import (
 	"github.com/ourostack/m365crawl/internal/hxstore"
 	"github.com/ourostack/m365crawl/internal/indexeddb"
 	"github.com/ourostack/m365crawl/internal/outlookdesktop"
+	"github.com/ourostack/m365crawl/internal/outlookowa"
+	"github.com/ourostack/m365crawl/internal/outlookowacal"
 	"github.com/ourostack/m365crawl/internal/render"
 	"github.com/ourostack/m365crawl/internal/store"
 	"github.com/ourostack/m365crawl/internal/syncer"
@@ -37,6 +39,7 @@ var (
 	outlookDefaultRoot  = defaultMailRoot
 	outlookDiscover     = outlookdesktop.Discover
 	outlookOpenStore    = hxstore.OpenFile
+	outlookCensus       = indexeddb.Census
 	needsArchiveUpgrade = func(st *store.Store, ctx context.Context) (bool, error) { return st.NeedsUpgrade(ctx) }
 	// findBrowser finds the browser transcripts fetch and signin run; doctor only looks for it.
 	findBrowser          = browser.Find
@@ -125,8 +128,10 @@ func (rt *runtime) doctorChecks() []check {
 	return append(cs, transcriptsBrowserCheck(), rt.transcriptsProfileCheck())
 }
 
+// readableOutlookSource says whether this run's sync would read an Outlook. A run for one Teams
+// account (--account) reads none.
 func (rt *runtime) readableOutlookSource() bool {
-	if !rt.outlookOn {
+	if !rt.outlookOn || rt.account != nil {
 		return false
 	}
 	source := rt.discoverOutlookMail()
@@ -135,7 +140,7 @@ func (rt *runtime) readableOutlookSource() bool {
 	}
 	if source.owa {
 		for _, p := range source.native {
-			if _, _, err := indexeddb.Census(p.Source.LevelDBDir); err == nil {
+			if readableOutlookCache(p.Source.LevelDBDir) {
 				return true
 			}
 		}
@@ -146,6 +151,21 @@ func (rt *runtime) readableOutlookSource() bool {
 		if err == nil {
 			_ = st.Close()
 			return true
+		}
+	}
+	return false
+}
+
+// outlookCensusAttempts is how often doctor reads a cache that Outlook may be rewriting, as often as
+// a sync tries to copy it.
+const outlookCensusAttempts = 3
+
+// readableOutlookCache says whether the cache can be read and holds mail or a calendar in a layout
+// that a sync reads.
+func readableOutlookCache(dir string) bool {
+	for range outlookCensusAttempts {
+		if _, dbs, err := outlookCensus(dir); err == nil {
+			return outlookowa.HasMail(dbs) || outlookowacal.HasCalendar(dbs)
 		}
 	}
 	return false

@@ -9,10 +9,6 @@
 2023-11-10 09:00 UTC  mail         Inbox           Ann Sender        outlook/SearchTest:202                                                                                     Hello again - pre...
 2023-11-09 08:00 UTC  mail         Inbox           ann@example.test  outlook/SearchTest:205                                                                                     Bare hello
 
-[2mapp evidence of 2 returned Teams messages (mapper v2): 2 absent
-posted by an app (names an app): 0 of 2[0m
-media bytes not included for 2 returned Teams messages
-reference inspection not requested
 [2m8 items[0m
 [2mnotice: Loop channels were not searched: date, account/author, chat/mail-only and profile filters cannot qualify cached Loop channels, which have no native date or resolved owner[0m
 [2mcoverage: chats chats 00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-0000000000a1: partial (29 items) before_archive_start, conversation_behind, sequence_gap[0m

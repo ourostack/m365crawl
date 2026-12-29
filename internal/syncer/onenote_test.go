@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,7 +35,7 @@ func TestMissingNotesDiscoveryDirectoryAndOtherFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = discoverNotes(file)
-	if err == nil || errors.As(err, &coded) || err.Error() != "notes: index directory unavailable" {
+	if !errors.As(err, &coded) || coded.Code != errs.CodeDBError || coded.Message != "OneNote index directory can't be read" || !strings.Contains(coded.Fix, "--root") {
 		t.Fatalf("non-missing discovery failure misclassified: %v", err)
 	}
 }
@@ -358,16 +359,17 @@ func TestSyncNotesRootResolutionUsesExplicitSourceOnUnsupportedPlatform(t *testi
 	platform, home := notesPlatform, notesHome
 	t.Cleanup(func() { notesPlatform, notesHome = platform, home })
 	notesPlatform = "windows"
-	if _, err := notesRoot(""); err == nil {
-		t.Fatal("unsupported default discovery accepted")
+	var coded *errs.Coded
+	if _, err := notesRoot(""); !errors.As(err, &coded) || !strings.Contains(coded.Message, "OneNote") || !strings.Contains(coded.Fix, "--root") {
+		t.Fatalf("unsupported default discovery: %v", err)
 	}
 	if _, err := notesRoot(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	notesPlatform = "darwin"
 	notesHome = func() (string, error) { return "", errors.New("home fault") }
-	if _, err := notesRoot(""); err == nil {
-		t.Fatal("home error concealed")
+	if _, err := notesRoot(""); !errors.As(err, &coded) || !strings.Contains(coded.Message, "home directory") {
+		t.Fatalf("home error: %v", err)
 	}
 	notesHome = func() (string, error) { return "/fictional/home", nil }
 	if root, err := notesRoot(""); err != nil || filepath.Base(root) != "FullTextSearchIndex" {

@@ -198,6 +198,16 @@ func TestTeamsCacheNotice(t *testing.T) {
 	if len(two.Notices) != 1 || !strings.Contains(two.Notices[0], "service t/u at 2026-01-11T09:00:00Z,") || strings.Contains(two.Notices[0], "outlook/Main") {
 		t.Fatalf("%v", two.Notices)
 	}
+	// JSON keeps the whole account id; only text shortens it.
+	long := newList(nil, false)
+	long.setCoverage(nil, []calendar.AccountCoverage{{AccountID: "outlook/Main"}, {AccountID: teamsAccount, TeamsCacheFreshAt: fresh}}, time.Time{})
+	noteTeamsCacheAge(long, fresh.Add(24*time.Hour))
+	if len(long.Notices) != 1 || !strings.Contains(long.Notices[0], "service "+teamsAccount+" at ") {
+		t.Fatalf("%v", long.Notices)
+	}
+	if text := renderToString(t, "calendar", long); !strings.Contains(text, "service 0000…0001/0000…00a1 at ") || strings.Contains(text, teamsAccount) {
+		t.Fatalf("text notice: %s", text)
+	}
 }
 
 // A likely synonym of a command suggests that command, in the message and in the fix, and stays an error.

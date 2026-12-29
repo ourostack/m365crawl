@@ -497,6 +497,41 @@ func TestCoverageNamesUncoveredDaysAndEachAccount(t *testing.T) {
 	}
 }
 
+// Only a calendar that covers every day another lacks is named as covering them.
+func TestSourceGapNamesOnlyCalendarsThatCoverAllOfIt(t *testing.T) {
+	from, to := mustTime(t, "2026-11-02T00:00:00Z"), mustTime(t, "2026-11-05T00:00:00Z")
+	db := openDB(t)
+	teams, first, second := CalendarSource{SourceTeams, acctTeams}, CalendarSource{SourceOutlook, "outlook/A"}, CalendarSource{SourceOutlook, "outlook/B"}
+	for _, s := range []CalendarSource{teams, first, second} {
+		if _, err := ApplySnapshot(ctx, db, Window{Source: s.Source, AccountID: s.AccountID, Start: from, End: to, SyncedAt: from}, nil, from); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(t, db, `DELETE FROM calendar_covered_days`)
+	cover := func(s CalendarSource, day string) {
+		exec(t, db, `INSERT INTO calendar_covered_days VALUES (?,?,?,'2026-11-03T00:00:00.000Z','2026-11-03T05:00:00.000Z')`, string(s.Source), s.AccountID, day)
+	}
+	cover(teams, "2026-11-02")
+	cover(first, "2026-11-03")
+	cover(second, "2026-11-04")
+	gapOf := func(s CalendarSource) SourceGap {
+		for _, g := range day(t, db, AgendaQuery{From: from, To: to}).SourceGaps {
+			if g.CalendarSource == s {
+				return g
+			}
+		}
+		t.Fatalf("no gap for %v", s)
+		return SourceGap{}
+	}
+	if g := gapOf(teams); len(g.Uncovered) != 2 || len(g.CoveredBy) != 0 {
+		t.Fatalf("no calendar covers both days alone: %+v", g)
+	}
+	cover(second, "2026-11-03")
+	if g := gapOf(teams); !reflect.DeepEqual(g.CoveredBy, []CalendarSource{second}) {
+		t.Fatalf("only the calendar with both days covers the gap: %+v", g)
+	}
+}
+
 func TestCoverageAttributesGapsToTheAccountThatLacksThem(t *testing.T) {
 	from, to := mustTime(t, "2026-11-02T00:00:00Z"), mustTime(t, "2026-11-05T00:00:00Z")
 	db := openDB(t) // no link: the Outlook account is a principal of its own

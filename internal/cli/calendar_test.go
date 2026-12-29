@@ -692,7 +692,7 @@ func TestCalendarSourceGapText(t *testing.T) {
 	text := renderToString(t, "calendar", l)
 	for _, want := range []string{
 		"the Teams calendar (0000…0001/0000…00a1) doesn't cover 40 days of this range, from 2031-03-01; Outlook (Main) and other (x) do\n",
-		"Outlook (Main) doesn't cover 2031-03-01, 2031-03-02 on its own\n",
+		"Outlook (Main) doesn't cover 2031-03-01, 2031-03-02; the other calendars cover them between them\n",
 		"no cached data covers 40 days of this range, from 2031-03-01\n",
 	} {
 		if !strings.Contains(text, want) {
@@ -702,6 +702,35 @@ func TestCalendarSourceGapText(t *testing.T) {
 	b, err := json.Marshal(l)
 	if err != nil || strings.Contains(string(b), "calendarSourceGaps") || strings.Contains(string(b), "source_gaps") {
 		t.Fatalf("text-only coverage must not add a machine field: %s %v", b, err)
+	}
+}
+
+// An empty list says part of its range is missing only when no calendar covers it; JSON keeps its note.
+func TestCalendarEmptyTextSeparatesASourceGapFromMissingData(t *testing.T) {
+	gap := calendarGapNote("event")
+	for _, c := range []struct {
+		note     string
+		filtered bool
+		noData   []string
+		want     string
+	}{
+		{"no event in the range", false, nil, ""},
+		{gap, false, nil, "no event in the range"},
+		{gap, true, nil, "no event in the range matched the filters"},
+		{gap, false, []string{"2031-03-01"}, "no event on the days a calendar covers; no calendar covers the rest, so they may hold some"},
+		{gap, true, []string{"2031-03-01"}, "no event on the days a calendar covers matched the filters; no calendar covers the rest, so they may hold some"},
+	} {
+		if got := calendarEmptyText(c.note, "event", c.filtered, c.noData); got != c.want {
+			t.Errorf("%+v: got %q", c, got)
+		}
+	}
+	l := newList(nil, false)
+	l.Note, l.textNote = gap, "no event in the range"
+	if text := renderToString(t, "calendar", l); !strings.Contains(text, "note: no event in the range\n") {
+		t.Fatalf("text note: %s", text)
+	}
+	if b, err := json.Marshal(l); err != nil || !strings.Contains(string(b), gap) {
+		t.Fatalf("JSON note: %s %v", b, err)
 	}
 }
 

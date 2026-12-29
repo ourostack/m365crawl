@@ -353,6 +353,7 @@ func (c *calendarCmd) Run(rt *runtime) error {
 			if list.Note, err = rt.calendarEmptyNote(st, from, to, agenda.Gap, c.Query != "", "event"); err != nil {
 				return nil, err
 			}
+			list.textNote = calendarEmptyText(list.Note, "event", c.Query != "", agenda.NoDataDays)
 		}
 		return list, nil
 	})
@@ -364,22 +365,28 @@ func (c *calendarCmd) Run(rt *runtime) error {
 // until Teams refreshes its calendar. The range bound keeps the notice off today's agenda when the
 // cache refreshed today, where it would be printed on nearly every read.
 func noteTeamsCacheAge(list *listResult, from time.Time) {
-	var ages []string
+	var ages, short []string
 	for _, a := range list.Accounts {
 		if a.TeamsCacheFreshAt == nil || !from.After(*a.TeamsCacheFreshAt) {
 			continue
 		}
 		at := a.TeamsCacheFreshAt.Format(time.RFC3339)
-		if len(list.Accounts) > 1 {
-			at = shortAccount(a.AccountID) + " at " + at
+		if len(list.Accounts) == 1 {
+			ages, short = append(ages, at), append(short, at)
+			continue
 		}
-		ages = append(ages, at)
+		ages = append(ages, a.AccountID+" at "+at)
+		short = append(short, shortAccount(a.AccountID)+" at "+at)
 	}
 	if len(ages) == 0 {
 		return
 	}
-	list.addNotice("the Teams calendar cache last refreshed from the calendar service " + strings.Join(ages, ", ") +
-		", before this range starts (teams_cache_fresh_at): an event created or changed since then, such as a new invitation, is listed only after Teams refreshes it (open the Calendar in Teams, then run `m365crawl sync`).")
+	notice := func(ages []string) string {
+		return "the Teams calendar cache last refreshed from the calendar service " + strings.Join(ages, ", ") +
+			", before this range starts (teams_cache_fresh_at): an event created or changed since then, such as a new invitation, is listed only after Teams refreshes it (open the Calendar in Teams, then run `m365crawl sync`)."
+	}
+	list.addNotice(notice(ages))
+	list.textNotices = map[string]string{notice(ages): notice(short)}
 }
 
 // noCalendarTables is the hint and note of an archive that predates the calendar.
@@ -1198,6 +1205,7 @@ func (c *calendarActionsCmd) Run(rt *runtime) error {
 			if list.Note, err = rt.calendarEmptyNote(st, from, to, res.Gap, c.Owner != "" || c.Mine, "action item"); err != nil {
 				return nil, err
 			}
+			list.textNote = calendarEmptyText(list.Note, "action item", c.Owner != "" || c.Mine, res.NoDataDays)
 		}
 		return list, nil
 	})

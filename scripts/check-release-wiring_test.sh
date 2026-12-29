@@ -11,6 +11,10 @@ if [[ -z "$cask" ]] || grep -Eq '^[[:space:]]*hooks:|postflight' <<<"$cask"; the
   echo "error: signed Homebrew cask must not generate legacy postflight hooks" >&2
   exit 1
 fi
+if grep -Eiq 'cask (clears|removes)[^.]*quarantine' docs/install.md; then
+  echo "error: docs/install.md says the Homebrew cask clears quarantine, which it does not" >&2
+  exit 1
+fi
 
 gate="$(awk '
   /^  verify:/ { job = 1; next }
