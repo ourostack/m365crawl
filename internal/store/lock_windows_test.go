@@ -30,7 +30,7 @@ func TestAcquireLockWindowsOnFolder(t *testing.T) {
 	if _, err := createPrivateDirChain(profile); err != nil {
 		t.Fatal(err)
 	}
-	release, err := AcquireLock(profile)
+	release, err := AcquireLockFor(profile, "")
 	if err != nil {
 		t.Fatal(err)
 	}

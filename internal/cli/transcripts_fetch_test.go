@@ -309,7 +309,7 @@ func TestFetchCommandNoBrowser(t *testing.T) {
 func TestFetchCommandBusy(t *testing.T) {
 	// The real launch: the profile lock is held, so nothing starts.
 	e := trEnv(t)
-	release, err := store.AcquireLock(browser.ProfileDir(e.db))
+	release, err := store.AcquireLockFor(browser.ProfileDir(e.db), e.db)
 	if err != nil {
 		t.Fatal(err)
 	}
