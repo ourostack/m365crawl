@@ -40,7 +40,7 @@ func (c *contentFetchEngageThreadCmd) Run(rt *runtime) error {
 	previous := rt.ctx
 	rt.ctx = ctx
 	defer func() { rt.ctx = previous }()
-	report, err := rt.fetchEngageKind(browser.LaunchOptions{Exe: c.Browser, Profile: browser.ProfileDir(rt.dbPath), Headless: true}, &target)
+	report, err := rt.fetchEngageKind(browser.LaunchOptions{Exe: c.Browser, Profile: browser.ProfileDir(rt.dbPath), Archive: rt.dbPath, Headless: true}, &target)
 	if err != nil {
 		return rt.contentError(err)
 	}

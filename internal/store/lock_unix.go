@@ -14,6 +14,10 @@ import (
 // flock is syscall.Flock; tests replace it to force a failure other than contention.
 var flock = syscall.Flock
 
+// AcquireLockFor takes the run lock on <path>.lock for a command that uses archive. Only Windows
+// checks the archive first.
+func AcquireLockFor(path, _ string) (release func(), err error) { return AcquireLock(path) }
+
 // AcquireLock takes the exclusive, non-blocking run lock on <dbPath>.lock. A second holder gets
 // the coded `locked` error at once. The lock is also released if the process dies. release is
 // idempotent.

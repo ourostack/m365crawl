@@ -34,6 +34,7 @@ type LaunchOptions struct {
 	Exe      string
 	Kind     Kind
 	Profile  string
+	Archive  string // the archive the profile belongs to; Windows refuses one others can open
 	Headless bool
 	StartURL string // the page the browser opens; empty means about:blank
 	Timeout  time.Duration
@@ -73,7 +74,7 @@ func EnsureProfileDir(profile string) error {
 
 // Test seams.
 var (
-	acquireLock     = store.AcquireLock
+	acquireLock     = store.AcquireLockFor
 	adoptProc       = adopt
 	singletonLiveFn = singletonLive
 	sweepOrphan     = SweepOrphan
@@ -106,7 +107,7 @@ type Browser struct {
 // live browser holds, starts the browser in its own process group (job object on Windows),
 // and waits for the debugging port. On any failure it leaves no process behind.
 func Launch(ctx context.Context, o LaunchOptions) (*Browser, error) {
-	release, err := acquireLock(o.Profile)
+	release, err := acquireLock(o.Profile, o.Archive)
 	if err != nil {
 		var coded *errs.Coded
 		if errors.As(err, &coded) && coded.Code == errs.CodeLocked {
