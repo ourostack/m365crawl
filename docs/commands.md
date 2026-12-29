@@ -894,7 +894,7 @@ m365crawl coverage --since 2026-10-19 --until 2026-10-25 --tz America/Los_Angele
 
 ## doctor
 
-Check that every prerequisite and the archive are ready.
+Check that a readable source and the archive are ready. Teams is not required when Outlook can be read: missing or unreadable Teams checks become warnings, while archive failures and having no readable source still fail.
 
 ```
 m365crawl doctor [flags]

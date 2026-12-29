@@ -1119,6 +1119,8 @@ The following read results carry top-level `source_health` (section 6.4), outsid
 | `calendar event`, `sql` | `teams`, `outlook_calendar`, `outlook_mail` |
 | `search` | `teams` and `outlook_mail`, narrowed by the resolved `--source` and source-specific filters |
 
+`doctor` MUST accept a readable Outlook source when Teams discovery fails. It keeps the Teams check details but marks failed Teams checks `ok: true, warn: true`; missing Teams does not suggest installing it. A supported readable HxStore header or a supported readable OWA cache profile counts, not an absent, disabled, unsupported or unreadable Outlook source. Without either readable source, Teams checks still fail. Archive checks remain required independently of source availability.
+
 | Command | Purpose and result |
 | --- | --- |
 | `content fetch page URL`, `content fetch stream URL [--transcript-id ID]` | Explicit one-target acquisition through the tool-owned headless profile, or retry by registration ID. Successful browser close precedes archive publication. Result reports registration/source/immutable observation IDs, state, scope, losses and retained body. Pages are always partial; selected Stream completeness covers only one native transcript. Native Windows acquisition remains unqualified. |

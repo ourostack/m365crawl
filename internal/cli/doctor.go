@@ -108,9 +108,41 @@ func (rt *runtime) doctorChecks() []check {
 	cs = append(cs, fullDiskAccessDoctorCheck(code, coded))
 	// teams_origin
 	cs = append(cs, teamsOriginDoctorCheck(sources, other, derr, code, coded))
+	if derr != nil && rt.readableOutlookSource() {
+		for i := range cs {
+			if !cs[i].OK {
+				cs[i].OK, cs[i].Warn = true, true
+				cs[i].Detail += "; Outlook is readable; Teams is not required"
+				if code == errs.CodeTeamsNotInstalled {
+					cs[i].Fix = ""
+				}
+			}
+		}
+	}
 	cs = append(cs, rt.archiveChecks()...)
 	cs = append(cs, rt.workIQDoctorChecks()...)
 	return append(cs, transcriptsBrowserCheck(), rt.transcriptsProfileCheck())
+}
+
+func (rt *runtime) readableOutlookSource() bool {
+	if !rt.outlookOn {
+		return false
+	}
+	source := rt.discoverOutlookMail()
+	if source.err != nil {
+		return false
+	}
+	if source.owa {
+		return len(source.native) > 0
+	}
+	for _, p := range source.legacy {
+		st, err := outlookOpenStore(p.StorePath)
+		if err == nil {
+			_ = st.Close()
+			return true
+		}
+	}
+	return false
 }
 
 // transcriptsBrowserCheck names the browser transcripts fetch would run (M365CRAWL_BROWSER, else
