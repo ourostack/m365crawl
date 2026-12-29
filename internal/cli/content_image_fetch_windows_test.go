@@ -4,45 +4,47 @@ package cli
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
-
-	"github.com/ourostack/m365crawl/internal/fileprivacy"
-	"golang.org/x/sys/windows"
 )
 
-func TestImageWindowsOutputFixturePrivacy(t *testing.T) {
-	_ = newEnv(t)
+func TestImageFetchIntoOrdinaryAndSharedWindowsFolders(t *testing.T) {
 	for _, tc := range []struct {
-		name, path string
-		private    bool
+		name  string
+		grant string
 	}{
-		{"plain-temp-control", t.TempDir(), false},
-		{"native-private-output", imageOutputDir(t), true},
+		{"ordinary", ""},
+		{"shared", "*S-1-5-32-545:(OI)(CI)M"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			parent, err := os.Open(tc.path) // #nosec G304 -- Exact owned synthetic temporary or native-private fixture.
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() {
-				if err := parent.Close(); err != nil {
-					t.Error(err)
+			e, transcript := imageNativeEnv(t, "good")
+			dir := t.TempDir()
+			if tc.grant != "" {
+				if out, err := exec.Command("icacls", dir, "/grant", tc.grant).CombinedOutput(); err != nil { // #nosec G204 -- Fixed command on an owned synthetic folder.
+					t.Fatal(err, string(out))
 				}
-			}()
-			sd, err := windows.GetSecurityInfo(windows.Handle(parent.Fd()), windows.SE_FILE_OBJECT,
-				windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
-			if err != nil || sd == nil {
-				t.Fatal("fixture security descriptor unavailable", err)
 			}
-			control, _, err := sd.Control()
-			if err != nil {
-				t.Fatal(err)
+			output := filepath.Join(dir, "selected.png")
+			code, out, stderr := e.run(imageFetchArgs(e, output)...)
+			_, statErr := os.Stat(output)
+			if tc.grant == "" {
+				if code != 0 || statErr != nil {
+					t.Fatalf("ordinary folder refused: %d %s %s", code, out, stderr)
+				}
+				return
 			}
-			protected := control&windows.SE_DACL_PROTECTED != 0
-			privacyErr := fileprivacy.Parent(parent)
-			t.Logf("protected_dacl=%t admitted=%t", protected, privacyErr == nil)
-			if tc.private && (!protected || privacyErr != nil) {
-				t.Fatal("native fixture does not establish private output admission", privacyErr)
+			if code != 3 || errorCode(t, stderr) != "image_output_unsafe" || !os.IsNotExist(statErr) {
+				t.Fatalf("shared folder admitted: %d %s %s", code, out, stderr)
+			}
+			failure := decode(t, stderr)["error"].(map[string]any)
+			if !strings.Contains(failure["message"].(string), `lets in BUILTIN\Users`) ||
+				!strings.Contains(failure["fix"].(string), "m365crawl-images") {
+				t.Fatalf("refusal doesn't say who has access and where to save instead: %s", stderr)
+			}
+			if calls := imageNativeCalls(t, transcript); len(calls) != 0 {
+				t.Fatalf("refused folder still reached WorkIQ: %v", calls)
 			}
 		})
 	}

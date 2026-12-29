@@ -15,6 +15,7 @@ import (
 	"unsafe"
 
 	"github.com/ourostack/m365crawl/internal/errs"
+	"github.com/ourostack/m365crawl/internal/fileprivacy"
 	"golang.org/x/sys/windows"
 )
 
@@ -38,24 +39,12 @@ func mapArchiveOpenError(err error) error {
 	return err
 }
 
-// newArchiveExample names a folder that doesn't exist yet: an existing one may be refused too.
 func newArchiveExample() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
+	dir := fileprivacy.NewHomeFolder("m365crawl-archive")
+	if dir == "" {
 		return ""
 	}
-	name := "m365crawl-archive"
-	for n := 2; ; n++ {
-		dir := filepath.Join(home, name)
-		_, err := os.Lstat(dir)
-		if errors.Is(err, os.ErrNotExist) {
-			return ", such as " + filepath.Join(dir, "m365crawl.db")
-		}
-		if err != nil {
-			return ""
-		}
-		name = fmt.Sprintf("m365crawl-archive-%d", n)
-	}
+	return ", such as " + filepath.Join(dir, "m365crawl.db")
 }
 
 // CheckArchiveForWrite checks existing archive objects without changing them.
@@ -305,7 +294,7 @@ func unsafeACLReason(path string, isDir bool) (string, error) {
 		trustee := (*windows.SID)(unsafe.Pointer(&ace.SidStart)) //nolint:gosec // Windows ACCESS_ALLOWED_ACE stores the SID inline after SidStart
 		sid := trustee.String()
 		if _, ok := want[sid]; !ok && sid != administrators.String() {
-			return "its access list also lets in " + trusteeName(trustee), nil
+			return "its access list also lets in " + fileprivacy.TrusteeName(trustee), nil
 		}
 		// Windows can split a generic inheritable grant into an effective ACE and an
 		// inheritance-only ACE. Validate the effective and child grants separately.
@@ -326,18 +315,6 @@ func unsafeACLReason(path string, isDir bool) (string, error) {
 		}
 	}
 	return "", nil
-}
-
-func trusteeName(sid *windows.SID) string {
-	account, domain, _, err := sid.LookupAccount("")
-	switch {
-	case err != nil:
-		return sid.String()
-	case domain == "":
-		return account
-	default:
-		return domain + `\` + account
-	}
 }
 
 var privateSIDState struct {

@@ -19,7 +19,7 @@ import (
 const imageFetchHelp = "`content fetch image TARGET [MESSAGE_ID] --image-id ID --output FILE [--team-id TEAM]` explicitly exports one selected Teams PNG through the enabled read-only WorkIQ source. Use an exact message link alone or a conversation ID plus message ID. --account selects an archived Teams tenant/user; otherwise exactly one archived account is required. The cached HTML must be completely inspected and the exact image reference uniquely supported.\n" +
 	"Without a team, only current oneOnOne/group/meeting chat messages are admitted. --team-id (or a message link's groupId) selects a channel root post: TARGET names the exact channel, and explicit/link team selectors must agree. Only standard/private channels with the same signed-in user and native tenant are admitted; shared/unknown channels and replies refuse. Both native message observations must name the exact team/channel. The native body must bind the same selected image to that exact message's hosted content; it is rechecked after acquisition. Both absent modification clocks remain null, not proof of freshness. No cached source URL, signed ticket, collection position or arbitrary URL is fetched.\n" +
 	"PNG only: at most 4MiB raw, 16777216 pixels, 16384 per dimension and 64MiB decoded pixel storage. Complete nonanimated raster/CRC/IEND/EOF validation is required. No JPEG/GIF/WebP, channel replies, OCR or automatic media fetch. Other media remain not_acquired; this does not establish historical immutability or complete media coverage.\n" +
-	"FILE needs an existing user-controlled parent. Windows additionally requires verified private user/SYSTEM effective and object-inheritable grants; no ACL is changed. Reserve privately before WorkIQ, close the native client before writing, and publish without overwrite or --force. Inspect image_acquisition on errors: a complete published file or uncertain retained temp may remain after cancellation, cleanup or stdout failure. Repeating against an existing FILE refuses before another download. Archive rows/config/cursors/source health are not changed. Native Windows service acquisition remains unqualified.\n"
+	"FILE needs an existing user-controlled parent. On Windows only your account, SYSTEM and Administrators may have access to it, as in an ordinary folder in your profile; a refusal says who else has access and names a folder to create. No ACL is changed. Reserve privately before WorkIQ, close the native client before writing, and publish without overwrite or --force. Inspect image_acquisition on errors: a complete published file or uncertain retained temp may remain after cancellation, cleanup or stdout failure. Repeating against an existing FILE refuses before another download. Archive rows/config/cursors/source health are not changed. Native Windows service acquisition remains unqualified.\n"
 
 type contentFetchImageCmd struct {
 	contentImagesCmd
@@ -180,6 +180,9 @@ func (rt *runtime) failImage(failure *imageFetchError) int {
 	var original *errs.Coded
 	if errors.As(failure.cause, &original) {
 		coded.Exit, coded.Fix = original.Exit, original.Fix
+		if original.Code == "image_output_unprotected" {
+			coded.Message += ": " + original.Message
+		}
 	}
 	switch coded.Code {
 	case "workiq_account_invalid":

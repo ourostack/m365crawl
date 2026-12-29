@@ -394,6 +394,13 @@ func TestRefusalSuggestsFolderThatDoesNotExist(t *testing.T) {
 	}
 }
 
+func TestRefusalWithoutProfileSuggestsNoFolder(t *testing.T) {
+	t.Setenv("USERPROFILE", "")
+	if got := newArchiveExample(); got != "" {
+		t.Fatalf("suggestion without a profile = %q", got)
+	}
+}
+
 func setBroadInheritableACL(t *testing.T, path string) {
 	t.Helper()
 	setACL(t, path,

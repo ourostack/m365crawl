@@ -22,6 +22,22 @@ import (
 	"github.com/ourostack/m365crawl/internal/teamsdesktop"
 )
 
+func TestImageRefusalSaysWhyFolderIsNotPrivate(t *testing.T) {
+	var out, stderr bytes.Buffer
+	rt := newRuntime(context.Background(), &Globals{}, &out, &stderr)
+	rt.format = output.JSON
+	rt.fail(&imageFetchError{
+		result: imageFetchResult{Status: "refused", Code: "image_output_unsafe"},
+		cause: &errs.Coded{Code: "image_output_unprotected", Exit: errs.ExitEnvironment,
+			Message: "the folder is not private: synthetic reason", Fix: "synthetic fix"},
+	})
+	failure := decode(t, stderr.String())["error"].(map[string]any)
+	if failure["message"] != "selected image acquisition failed (image_output_unsafe): the folder is not private: synthetic reason" ||
+		failure["fix"] != "synthetic fix" {
+		t.Fatalf("refusal lost its reason: %s", &stderr)
+	}
+}
+
 func TestImageOutcomeCleanupErrorClassification(t *testing.T) {
 	for _, code := range []string{"image_output_cleanup_failed", "image_output_cleanup_ownership_unknown", "image_native_close_failed"} {
 		t.Run(code, func(t *testing.T) {
