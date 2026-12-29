@@ -43,6 +43,16 @@ type AgendaResult struct {
 	// the verification behind its covered days is, so a reader knows which account to distrust.
 	// Sorted by account id.
 	Accounts []AccountCoverage
+	// SourceGaps keeps source-specific missing days separate from the global no-data days.
+	SourceGaps []SourceGap
+	// NoDataDays are the dates no selected source covers, for the human no-data notice.
+	NoDataDays []string
+}
+
+type SourceGap struct {
+	Source    Source
+	AccountID string
+	Uncovered []string
 }
 
 // AccountCoverage is one principal's freshness over an agenda's range.
@@ -109,6 +119,8 @@ func Agenda(ctx context.Context, db *sql.DB, q AgendaQuery) (AgendaResult, error
 	}
 	cov := coverage(windows, days, principals, q.From, q.To)
 	res.Gap, res.AsOf, res.UncoveredDays, res.Accounts = len(cov.uncovered) > 0, cov.asOf, cov.uncovered, cov.accounts
+	res.SourceGaps = sourceGaps(windows, days, q.From, q.To)
+	res.NoDataDays = cov.noData
 	fresh, unlinked := freshness(windows, principals)
 	res.Unlinked = unlinked
 	needle := strings.ToLower(q.Query)
@@ -226,6 +238,7 @@ type coveredDay struct {
 // coverageInfo is what coverage found out about a range.
 type coverageInfo struct {
 	uncovered []string // dates some principal does not cover
+	noData    []string // dates no selected source covers
 	asOf      time.Time
 	accounts  []AccountCoverage
 }
@@ -300,12 +313,15 @@ func coverage(windows []Window, days []coveredDay, p Principals, from, to time.T
 			pieceTo = to
 		}
 		uncovered := len(accounts) == 0
+		noData := true
 		for name, c := range accounts {
 			day := start.Format(dateLayout)
 			switch t, ok := c.verified[day]; {
 			case ok:
+				noData = false
 				note(c, t)
 			case coveredBySpans(c.spans, pieceFrom, pieceTo):
+				noData = false
 				usedSpan[name] = true
 			default:
 				uncovered = true
@@ -314,6 +330,9 @@ func coverage(windows []Window, days []coveredDay, p Principals, from, to time.T
 		}
 		if uncovered {
 			out.uncovered = append(out.uncovered, start.Format(dateLayout))
+		}
+		if noData {
+			out.noData = append(out.noData, start.Format(dateLayout))
 		}
 		start = next
 	}
@@ -329,6 +348,46 @@ func coverage(windows []Window, days []coveredDay, p Principals, from, to time.T
 	}
 	sort.Slice(out.accounts, func(i, j int) bool { return out.accounts[i].AccountID < out.accounts[j].AccountID })
 	return out
+}
+
+func sourceGaps(windows []Window, days []coveredDay, from, to time.Time) []SourceGap {
+	type key struct {
+		source  Source
+		account string
+	}
+	type rows struct {
+		windows []Window
+		days    []coveredDay
+	}
+	sources := map[key]*rows{}
+	of := func(k key) *rows {
+		if sources[k] == nil {
+			sources[k] = &rows{}
+		}
+		return sources[k]
+	}
+	for _, w := range windows {
+		r := of(key{w.Source, w.AccountID})
+		r.windows = append(r.windows, w)
+	}
+	for _, d := range days {
+		r := of(key{d.Source, d.AccountID})
+		r.days = append(r.days, d)
+	}
+	var gaps []SourceGap
+	for k, r := range sources {
+		c := coverage(r.windows, r.days, Principals{}, from, to)
+		if len(c.uncovered) > 0 {
+			gaps = append(gaps, SourceGap{Source: k.source, AccountID: k.account, Uncovered: c.uncovered})
+		}
+	}
+	sort.Slice(gaps, func(i, j int) bool {
+		if gaps[i].Source != gaps[j].Source {
+			return gaps[i].Source < gaps[j].Source
+		}
+		return gaps[i].AccountID < gaps[j].AccountID
+	})
+	return gaps
 }
 
 // coveredBySpans reports whether the union of the windows contains all of [from, to).

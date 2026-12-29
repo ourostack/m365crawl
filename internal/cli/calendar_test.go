@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -672,6 +673,26 @@ func TestUncoveredNote(t *testing.T) {
 		if got := uncoveredNote(&c.r); got != c.want {
 			t.Errorf("got %q, want %q", got, c.want)
 		}
+	}
+}
+
+func TestCalendarSourceGapTextIsBoundedAndMachineShapeUnchanged(t *testing.T) {
+	var days []string
+	for d := 0; d < 40; d++ {
+		days = append(days, time.Date(2031, 3, 1+d, 0, 0, 0, 0, time.UTC).Format(time.DateOnly))
+	}
+	l := newList(nil, false)
+	l.calendarSourceGaps = []calendar.SourceGap{{Source: calendar.SourceTeams, AccountID: teamsAccount, Uncovered: days}}
+	l.calendarCoverageKnown, l.calendarNoDataDays = true, days
+	text := renderToString(t, "calendar", l)
+	if !strings.Contains(text, "calendar source gaps: teams (0000…0001/0000…00a1): missing 2031-03-01") ||
+		!strings.Contains(text, "2031-03-31 (40 days total)") || strings.Contains(text, "2031-04-01") ||
+		!strings.Contains(text, "no cached data covers 40 days of this range, from 2031-03-01") {
+		t.Fatalf("bounded source dates: %s", text)
+	}
+	b, err := json.Marshal(l)
+	if err != nil || strings.Contains(string(b), "calendarSourceGaps") || strings.Contains(string(b), "source_gaps") {
+		t.Fatalf("text-only coverage must not add a machine field: %s %v", b, err)
 	}
 }
 

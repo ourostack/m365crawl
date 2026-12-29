@@ -158,8 +158,40 @@ func TestCoverageByPrincipal(t *testing.T) {
 		t.Fatal("the principal's sources complement each other")
 	}
 	// Not for an unlinked one: each account is judged alone.
-	if res := day(t, build(false), AgendaQuery{From: from, To: to}); !res.Gap {
-		t.Fatal("an unlinked account's gap must show")
+	res := day(t, build(false), AgendaQuery{From: from, To: to})
+	if !res.Gap || len(res.UncoveredDays) != 2 || len(res.NoDataDays) != 0 {
+		t.Fatalf("the machine gap remains per-principal; no date lacks all sources: %+v", res)
+	}
+	if len(res.Accounts) != 2 || len(res.Accounts[0].Uncovered) != 1 || len(res.Accounts[1].Uncovered) != 1 {
+		t.Fatalf("each principal keeps its own coverage gap: %+v", res.Accounts)
+	}
+}
+
+func TestCoverageReportsOnlyDaysNoSourceCoversInRangeZone(t *testing.T) {
+	loc := time.FixedZone("UTC-7", -7*60*60)
+	from := time.Date(2026, 11, 2, 23, 30, 0, 0, loc)
+	to := time.Date(2026, 11, 4, 0, 30, 0, 0, loc)
+	db := openDB(t)
+	teams := Window{Source: SourceTeams, AccountID: acctTeams, Start: from, End: to, SyncedAt: from}
+	outlook := Window{Source: SourceOutlook, AccountID: acctOutlook, Start: from, End: to, SyncedAt: from}
+	if _, err := ApplySnapshot(ctx, db, teams, nil, from); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplySnapshot(ctx, db, outlook, nil, from); err != nil {
+		t.Fatal(err)
+	}
+	// Each source reports one local date. Together, they leave only November 4 uncovered.
+	exec(t, db, `DELETE FROM calendar_covered_days`)
+	exec(t, db, `INSERT INTO calendar_covered_days VALUES ('teams',?,'2026-11-03','2026-11-03T00:00:00.000Z','2026-11-03T00:00:00.000Z')`, acctTeams)
+	exec(t, db, `INSERT INTO calendar_covered_days VALUES ('outlook',?,'2026-11-02','2026-11-02T00:00:00.000Z','2026-11-02T00:00:00.000Z')`, acctOutlook)
+	res := day(t, db, AgendaQuery{From: from, To: to})
+	if !reflect.DeepEqual(res.NoDataDays, []string{"2026-11-04"}) || !res.Gap || len(res.UncoveredDays) != 3 {
+		t.Fatalf("no-data days are distinct from per-principal machine gaps: %+v", res)
+	}
+	exec(t, db, `INSERT INTO calendar_covered_days VALUES ('outlook',?,'2026-11-03','2026-11-03T00:00:00.000Z','2026-11-03T00:00:00.000Z')`, acctOutlook)
+	overlap := day(t, db, AgendaQuery{From: from, To: to})
+	if !reflect.DeepEqual(overlap.NoDataDays, res.NoDataDays) {
+		t.Fatalf("overlapping covered dates do not change the no-source gap: %+v", overlap)
 	}
 }
 
@@ -453,7 +485,7 @@ func TestCoverageNamesUncoveredDaysAndEachAccount(t *testing.T) {
 	}
 	// With nothing in scope every day is uncovered and no account is listed.
 	empty := day(t, openDB(t), AgendaQuery{From: from, To: to})
-	if len(empty.UncoveredDays) != 3 || len(empty.Accounts) != 0 || !empty.Gap {
+	if len(empty.UncoveredDays) != 3 || len(empty.NoDataDays) != 3 || len(empty.Accounts) != 0 || !empty.Gap {
 		t.Fatalf("%+v", empty)
 	}
 }
@@ -478,8 +510,12 @@ func TestCoverageAttributesGapsToTheAccountThatLacksThem(t *testing.T) {
 		exec(t, db, `INSERT INTO calendar_covered_days VALUES (?,?,?,'2026-11-03T00:00:00.000Z','2026-11-03T05:00:00.000Z')`, d.source, d.account, d.day)
 	}
 	res := day(t, db, AgendaQuery{From: from, To: to})
-	if !reflect.DeepEqual(res.UncoveredDays, []string{"2026-11-02", "2026-11-04"}) || !res.Gap {
-		t.Fatalf("uncovered %v gap %v", res.UncoveredDays, res.Gap)
+	if !reflect.DeepEqual(res.UncoveredDays, []string{"2026-11-02", "2026-11-04"}) || !res.Gap || len(res.NoDataDays) != 0 {
+		t.Fatalf("uncovered %v gap %v no-data %v", res.UncoveredDays, res.Gap, res.NoDataDays)
+	}
+	if len(res.SourceGaps) != 1 || res.SourceGaps[0].Source != SourceOutlook ||
+		!reflect.DeepEqual(res.SourceGaps[0].Uncovered, []string{"2026-11-02", "2026-11-04"}) {
+		t.Fatalf("source gaps: %+v", res.SourceGaps)
 	}
 	got := map[string][]string{}
 	for _, a := range res.Accounts {

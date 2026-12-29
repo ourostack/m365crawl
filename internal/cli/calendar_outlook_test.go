@@ -2,11 +2,13 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ourostack/m365crawl/internal/calendar"
 )
@@ -110,6 +112,67 @@ func usageBody(t *testing.T, stderr string) map[string]any {
 		t.Fatalf("no error body: %s", stderr)
 	}
 	return e
+}
+
+func TestCalendarCoverageTextDistinguishesStaleTeamsFromOutlook(t *testing.T) {
+	oldClock, oldZone := runtimeClock, displayZone
+	displayZone = time.UTC
+	runtimeClock = func() time.Time { return time.Date(2031, 3, 5, 12, 0, 0, 0, time.UTC) }
+	t.Cleanup(func() { runtimeClock, displayZone = oldClock, oldZone })
+
+	e, run := syncedWithOutlook(t, "Main")
+	for d := 5; d < 19; d++ {
+		e.exec(fmt.Sprintf(`insert or ignore into calendar_covered_days values('outlook','outlook/Main','2031-03-%02d','2031-03-05T12:00:00.000Z','2031-03-05T12:00:00.000Z')`, d))
+	}
+	today := agendaVia(t, run)
+	if today["count"].(float64) == 0 {
+		t.Fatalf("today's synthetic Outlook meetings are missing: %v", today)
+	}
+	if today["coverage_gap"] != true || !slices.Equal(asStrings(today["uncovered_days"]), []string{"2031-03-05"}) {
+		t.Fatalf("the published machine gap still reports missing principal coverage: %v", today)
+	}
+	code, out, errOut := run("--format", "text", "--no-sync", "calendar")
+	if code != 0 {
+		t.Fatalf("today's text agenda: %d %s %s", code, out, errOut)
+	}
+	if strings.Contains(out, "no cached data covers") ||
+		!strings.Contains(out, "calendar source gaps: teams (0000…0001/0000…00a1): missing 2031-03-05") {
+		t.Fatalf("today must distinguish stale Teams from Outlook coverage:\n%s", out)
+	}
+	if strings.Contains(out, tenantA) || strings.Contains(out, userA) {
+		t.Fatalf("text coverage must use the short account format from calendar sources:\n%s", out)
+	}
+
+	twoWeeks := agendaVia(t, run, "--days", "14")
+	uncovered := asStrings(twoWeeks["uncovered_days"])
+	if twoWeeks["coverage_gap"] != true || len(uncovered) != 14 {
+		t.Fatalf("the published machine gap still reports all 14 stale Teams days: %v", twoWeeks)
+	}
+	code, out, errOut = run("--format", "text", "--no-sync", "calendar", "--days", "14")
+	if code != 0 || !strings.Contains(out, "calendar source gaps: teams (0000…0001/0000…00a1):") ||
+		strings.Contains(out, "no cached data covers") {
+		t.Fatalf("the 14-day text agenda must name source gaps without counting Outlook-covered days as global gaps: %d %s %s", code, out, errOut)
+	}
+	e.exec(`insert into calendar_account_links(source,account_id,principal_id,method,linked_at) values('outlook','outlook/Main','` + teamsAccount + `','config','2031-03-05T12:00:00.000Z')`)
+	code, out, errOut = run("--format", "text", "--no-sync", "calendar", "--days", "14", "--account", teamsAccount)
+	if code != 0 || strings.Contains(out, "no cached data covers") ||
+		!strings.Contains(out, "calendar source gaps: teams (0000…0001/0000…00a1): missing 2031-03-05") {
+		t.Fatalf("linked sources retain individual gaps without a global no-data claim: %d %s %s", code, out, errOut)
+	}
+	linked := agendaVia(t, run, "--days", "14", "--account", teamsAccount)
+	if linked["coverage_gap"] != false || linked["uncovered_days"] != nil {
+		t.Fatalf("linked machine coverage remains unchanged: %v", linked)
+	}
+}
+
+func TestCalendarCoverageTextWithNoSelectedSources(t *testing.T) {
+	e := calEnv(t)
+	e.exec(`delete from calendar_sources; delete from calendar_covered_days`)
+	code, out, errOut := e.run("--format", "text", "--no-sync", "calendar", "--from", "2040-01-01", "--days", "2")
+	if code != 0 || !strings.Contains(out, "no cached data covers 2 day(s) of this range: 2040-01-01, 2040-01-02") ||
+		strings.Contains(out, "calendar source gaps:") {
+		t.Fatalf("no source covers either day: %d %s %s", code, out, errOut)
+	}
 }
 
 // An Outlook-only event says what it does not know and how complete the archive is for its days,

@@ -179,8 +179,26 @@ func (rt *runtime) renderText(label string, v any) error {
 					local.Snapshot.SourceByteDigest, local.RepresentationDigest, local.ClockDomain, noteStamp(local.ModifiedAt), local.Snapshot.ID, local.SnapshotMatch, local.FullTextSQL)
 			}
 		}
-		if r.CoverageGap != nil && *r.CoverageGap {
+		if r.calendarCoverageKnown {
+			if len(r.calendarNoDataDays) > 0 {
+				noData := &listResult{UncoveredDays: r.calendarNoDataDays}
+				if len(noData.UncoveredDays) > maxUncoveredDays {
+					noData.UncoveredDaysTotal = len(noData.UncoveredDays)
+					noData.UncoveredDays = noData.UncoveredDays[:maxUncoveredDays]
+				}
+				_, _ = fmt.Fprintf(w, "%s\n", render.Dim(uncoveredNote(noData), color))
+			}
+		} else if r.CoverageGap != nil && *r.CoverageGap {
 			_, _ = fmt.Fprintf(w, "%s\n", render.Dim(uncoveredNote(r), color))
+		}
+		for _, gap := range r.calendarSourceGaps {
+			days := gap.Uncovered
+			suffix := ""
+			if len(days) > maxUncoveredDays {
+				suffix = fmt.Sprintf(" (%d days total)", len(days))
+				days = days[:maxUncoveredDays]
+			}
+			_, _ = fmt.Fprintf(w, "%s\n", render.Dim("calendar source gaps: "+string(gap.Source)+" ("+shortAccount(gap.AccountID)+"): missing "+strings.Join(days, ", ")+suffix, color))
 		}
 		if len(r.UnlinkedAccounts) > 0 {
 			_, _ = fmt.Fprintf(w, "%s\n", render.Dim("events of these outlook accounts are not merged with a Teams account: "+strings.Join(r.UnlinkedAccounts, ", "), color))

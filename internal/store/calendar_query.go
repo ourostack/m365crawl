@@ -71,6 +71,8 @@ type CalendarAgenda struct {
 	// and each account's own freshness.
 	UncoveredDays []string
 	Accounts      []calendar.AccountCoverage
+	SourceGaps    []calendar.SourceGap
+	NoDataDays    []string
 	// UnlinkedRecaps are the recaps whose meeting started in the range and that no event holds: a
 	// recap with no iCalUID, or one whose event the archive does not have (an impromptu meeting,
 	// an evicted event). They are listed so their content is not hidden behind an event that is
@@ -117,6 +119,8 @@ func (s *Store) CalendarAgenda(ctx context.Context, f CalendarFilter) (CalendarA
 	}
 	out.Gap, out.AsOf, out.Unlinked, out.Total = res.Gap, res.AsOf, res.Unlinked, len(res.Items)
 	out.UncoveredDays, out.Accounts = res.UncoveredDays, res.Accounts
+	out.SourceGaps = res.SourceGaps
+	out.NoDataDays = res.NoDataDays
 	items := res.Items
 	limit := f.Limit
 	if limit <= 0 {

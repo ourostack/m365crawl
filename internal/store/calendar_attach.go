@@ -234,6 +234,8 @@ type CalendarActions struct {
 	Gap           bool
 	AsOf          time.Time
 	UncoveredDays []string
+	SourceGaps    []calendar.SourceGap
+	NoDataDays    []string
 	Accounts      []calendar.AccountCoverage
 	Unlinked      []string
 	// NoTables is true for an archive from before the calendar tables.
@@ -276,6 +278,8 @@ func (s *Store) CalendarActions(ctx context.Context, f CalendarActionFilter) (Ca
 		return out, err
 	}
 	out.Gap, out.AsOf, out.Unlinked, out.UncoveredDays, out.Accounts = res.Gap, res.AsOf, res.Unlinked, res.UncoveredDays, res.Accounts
+	out.SourceGaps = res.SourceGaps
+	out.NoDataDays = res.NoDataDays
 	principals, err := calendar.LoadPrincipals(ctx, s.db)
 	if err != nil {
 		return out, err
