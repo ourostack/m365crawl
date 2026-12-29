@@ -87,6 +87,9 @@ func aclReason(data []byte, user, system, administrators *windows.SID, directory
 			return "its access list also lets in " + TrusteeName(sid)
 		}
 		if mask := binary.LittleEndian.Uint32(ace[4:8]); mask != windows.GENERIC_ALL && mask != 0x1f01ff {
+			if administrators != nil {
+				continue // Another entry may still give full access.
+			}
 			return incompleteACL
 		}
 		if flags&windows.INHERIT_ONLY_ACE == 0 {

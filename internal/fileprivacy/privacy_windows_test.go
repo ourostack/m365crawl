@@ -146,6 +146,7 @@ func TestImageRefusalSaysWhyAndSuggestsFolder(t *testing.T) {
 		"others inherit only":     {"O:" + me + "D:" + own + "(A;OICIIO;FA;;;BU)", "also lets in " + TrusteeName(users)},
 		"deny rule":               {"O:" + me + "D:(D;OICI;FW;;;BU)" + own, uncheckableACL},
 		"no SYSTEM":               {"O:" + me + "D:(A;OICI;FA;;;" + me + ")(A;OICI;FA;;;BA)", incompleteACL},
+		"also read only for me":   {"O:" + me + "D:" + own + "(A;OICI;FR;;;" + me + ")", ""},
 		"read only for me":        {"O:" + me + "D:(A;OICI;FR;;;" + me + ")(A;OICI;FA;;;SY)", incompleteACL},
 		"not inherited":           {"O:" + me + "D:(A;;FA;;;" + me + ")(A;;FA;;;SY)", uninheritedACL},
 	} {

@@ -17,7 +17,7 @@ import (
 func TestPrivateImageWindowsUnknownHandleObservationsRefuse(t *testing.T) {
 	for _, boundary := range []string{"parent-as-temporary", "attributes-error", "reparse", "security-error",
 		"nil-descriptor", "invalid-descriptor", "token-error", "nil-user", "nil-user-sid", "system-error",
-		"administrators-error", "no-owner", "null-dacl", "public-full-control"} {
+		"administrators-error", "no-owner", "absolute-descriptor", "null-dacl", "public-full-control"} {
 		t.Run(boundary, func(t *testing.T) {
 			dir := privateWindowsFixture(t, "OICI", "")
 			parent, err := os.Open(dir)
@@ -75,6 +75,21 @@ func TestPrivateImageWindowsUnknownHandleObservationsRefuse(t *testing.T) {
 				}
 			case "administrators-error":
 				privateWellKnownSID = func(windows.WELL_KNOWN_SID_TYPE) (*windows.SID, error) { return nil, sentinel }
+			case "absolute-descriptor":
+				user, err := oldUser()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if descriptor, err = windows.NewSecurityDescriptor(); err != nil {
+					t.Fatal(err)
+				}
+				if err := descriptor.SetOwner(user.User.Sid, false); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { runtime.KeepAlive(user) })
+				privateGetSecurity = func(windows.Handle, windows.SE_OBJECT_TYPE, windows.SECURITY_INFORMATION) (*windows.SECURITY_DESCRIPTOR, error) {
+					return descriptor, nil
+				}
 			case "no-owner", "null-dacl", "public-full-control":
 				user, err := oldUser()
 				if err != nil {
