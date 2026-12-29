@@ -38,10 +38,11 @@ var (
 	outlookOpenStore    = hxstore.OpenFile
 	needsArchiveUpgrade = func(st *store.Store, ctx context.Context) (bool, error) { return st.NeedsUpgrade(ctx) }
 	// findBrowser finds the browser transcripts fetch and signin run; doctor only looks for it.
-	findBrowser = browser.Find
-	privateDir  = store.PrivateDir
-	statProfile = os.Stat
-	doctorGOOS  = goruntime.GOOS
+	findBrowser          = browser.Find
+	privateDir           = store.PrivateDir
+	statProfile          = os.Stat
+	doctorGOOS           = goruntime.GOOS
+	checkArchiveForWrite = store.CheckArchiveForWrite
 )
 
 type check struct {
@@ -323,7 +324,7 @@ func lastSyncStatusCheck(r *store.RunRow) (check, bool) {
 // writableCheck proves the archive can be written without touching it: it creates and removes a
 // scratch file beside it (in the nearest existing directory when the archive dir is missing).
 func (rt *runtime) writableCheck() check {
-	if err := store.CheckArchiveForWrite(rt.dbPath); err != nil {
+	if err := checkArchiveForWrite(rt.dbPath); err != nil {
 		var coded *errs.Coded
 		if errors.As(err, &coded) {
 			return check{Name: "database_writable", Detail: coded.Error(), Fix: coded.Fix}
