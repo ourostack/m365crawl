@@ -15,6 +15,7 @@ import (
 
 	"github.com/openclaw/crawlkit/output"
 
+	"github.com/ourostack/m365crawl/internal/calendar"
 	"github.com/ourostack/m365crawl/internal/errs"
 	"github.com/ourostack/m365crawl/internal/store"
 )
@@ -141,9 +142,12 @@ type listResult struct {
 	// UncoveredDays lists the dates of the range some account does not cover (at most
 	// maxUncoveredDays, with UncoveredDaysTotal when it is longer); Accounts says, per account, when
 	// it last synced and the oldest verification behind its covered days.
-	UncoveredDays      []string          `json:"uncovered_days,omitempty"`
-	UncoveredDaysTotal int               `json:"uncovered_days_total,omitempty"`
-	Accounts           []accountCoverage `json:"accounts,omitempty"`
+	UncoveredDays         []string          `json:"uncovered_days,omitempty"`
+	UncoveredDaysTotal    int               `json:"uncovered_days_total,omitempty"`
+	Accounts              []accountCoverage `json:"accounts,omitempty"`
+	calendarSourceGaps    []calendar.SourceGap
+	calendarNoDataDays    []string
+	calendarCoverageKnown bool
 	// UnlinkedRecaps are the recaps that started in the range and belong to no event of the archive
 	// (a meeting with no calendar entry, or an event the cache dropped): their content is listed
 	// here instead of being hidden. UnlinkedRecapsTotal is printed only when the limit cut the list.

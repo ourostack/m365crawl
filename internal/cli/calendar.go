@@ -342,6 +342,8 @@ func (c *calendarCmd) Run(rt *runtime) error {
 		}
 		list.UnlinkedFix = rt.linkFixes(agenda.Unlinked, agenda.Accounts)
 		list.setCoverage(agenda.UncoveredDays, agenda.Accounts, agenda.AsOf)
+		list.calendarSourceGaps = agenda.SourceGaps
+		list.calendarNoDataDays, list.calendarCoverageKnown = agenda.NoDataDays, true
 		rt.noteOutlookOff(st, list, hasOutlook)
 		noteTeamsCacheAge(list, from)
 		if agenda.UnlinkedRecapsTotal > len(agenda.UnlinkedRecaps) {
@@ -369,7 +371,7 @@ func noteTeamsCacheAge(list *listResult, from time.Time) {
 		}
 		at := a.TeamsCacheFreshAt.Format(time.RFC3339)
 		if len(list.Accounts) > 1 {
-			at = a.AccountID + " at " + at
+			at = shortAccount(a.AccountID) + " at " + at
 		}
 		ages = append(ages, at)
 	}
@@ -1187,6 +1189,8 @@ func (c *calendarActionsCmd) Run(rt *runtime) error {
 		list := newList(shape(rt, items), res.Truncated).withTotal(res.Total)
 		list.CoverageGap, list.Range, list.UnlinkedAccounts = &res.Gap, out.Range, res.Unlinked
 		list.setCoverage(res.UncoveredDays, res.Accounts, res.AsOf)
+		list.calendarSourceGaps = res.SourceGaps
+		list.calendarNoDataDays, list.calendarCoverageKnown = res.NoDataDays, true
 		list.MineAmbiguousOmitted, list.MineUnknownAccounts = res.MineAmbiguous, res.MineUnknownAccounts
 		hasOutlook := slices.ContainsFunc(res.Items, func(a store.CalendarAction) bool { return a.Outlook })
 		rt.noteOutlookOff(st, list, hasOutlook)
