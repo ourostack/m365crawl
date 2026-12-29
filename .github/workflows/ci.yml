@@ -260,6 +260,12 @@ jobs:
         shell: pwsh
         run: scripts/check-release-artifacts.ps1
 
+  # Nothing else here installs scripts/fixture, so a lockfile that can't install would go unnoticed.
+  lockfiles:
+    uses: ourostack/.github/.github/workflows/lockfiles-reusable.yml@main
+    with:
+      install: scripts/fixture
+
   # The one check branch protection and the merge queue require. It passes only when every job
   # above succeeded, so adding or renaming a job never needs a branch protection change. A job is
   # skipped only when the merge queue's gate proved the queue commit's tree already passed in the
@@ -272,6 +278,7 @@ jobs:
       - test
       - e2e
       - release-check
+      - lockfiles
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -290,9 +297,10 @@ jobs:
           TEST: ${{ needs.test.result }}
           E2E: ${{ needs.e2e.result }}
           RELEASE: ${{ needs.release-check.result }}
+          LOCKFILES: ${{ needs.lockfiles.result }}
         run: |
           echo "$RESULTS"
-          scripts/require-jobs.sh "lint=$LINT" "test=$TEST" "e2e=$E2E" "release-check=$RELEASE"
+          scripts/require-jobs.sh "lint=$LINT" "test=$TEST" "e2e=$E2E" "release-check=$RELEASE" "lockfiles=$LOCKFILES"
       - name: Record the tree this pull request run tested
         if: success() && github.event_name == 'pull_request'
         env:
