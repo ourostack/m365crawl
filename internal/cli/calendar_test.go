@@ -676,19 +676,28 @@ func TestUncoveredNote(t *testing.T) {
 	}
 }
 
-func TestCalendarSourceGapTextIsBoundedAndMachineShapeUnchanged(t *testing.T) {
+func TestCalendarSourceGapText(t *testing.T) {
 	var days []string
 	for d := 0; d < 40; d++ {
 		days = append(days, time.Date(2031, 3, 1+d, 0, 0, 0, 0, time.UTC).Format(time.DateOnly))
 	}
+	teams := calendar.CalendarSource{Source: calendar.SourceTeams, AccountID: teamsAccount}
+	outlook := calendar.CalendarSource{Source: calendar.SourceOutlook, AccountID: "outlook/Main"}
 	l := newList(nil, false)
-	l.calendarSourceGaps = []calendar.SourceGap{{Source: calendar.SourceTeams, AccountID: teamsAccount, Uncovered: days}}
+	l.calendarSourceGaps = []calendar.SourceGap{
+		{CalendarSource: teams, Uncovered: days, CoveredBy: []calendar.CalendarSource{outlook, {Source: "other", AccountID: "x"}}},
+		{CalendarSource: outlook, Uncovered: days[:2]},
+	}
 	l.calendarCoverageKnown, l.calendarNoDataDays = true, days
 	text := renderToString(t, "calendar", l)
-	if !strings.Contains(text, "calendar source gaps: teams (0000…0001/0000…00a1): missing 2031-03-01") ||
-		!strings.Contains(text, "2031-03-31 (40 days total)") || strings.Contains(text, "2031-04-01") ||
-		!strings.Contains(text, "no cached data covers 40 days of this range, from 2031-03-01") {
-		t.Fatalf("bounded source dates: %s", text)
+	for _, want := range []string{
+		"the Teams calendar (0000…0001/0000…00a1) doesn't cover 40 days of this range, from 2031-03-01; Outlook (Main) and other (x) do\n",
+		"Outlook (Main) doesn't cover 2031-03-01, 2031-03-02 on its own\n",
+		"no cached data covers 40 days of this range, from 2031-03-01\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("want %q in: %s", want, text)
+		}
 	}
 	b, err := json.Marshal(l)
 	if err != nil || strings.Contains(string(b), "calendarSourceGaps") || strings.Contains(string(b), "source_gaps") {

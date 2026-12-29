@@ -22,7 +22,7 @@ func (r *runner) recordSourceHealth(ctx context.Context, rep *Report, runErr err
 			return nil
 		}
 		status := StatusFailed
-		if teamsAbsent(runErr) {
+		if TeamsAbsent(runErr) {
 			status = StatusUnavailable
 			prior, err := r.st.SourceHealth(ctx)
 			if err != nil {

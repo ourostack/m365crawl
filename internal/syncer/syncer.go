@@ -218,8 +218,9 @@ type runner struct {
 // outlookOn says whether the Outlook source takes part in this run.
 func (r *runner) outlookOn() bool { return r.o.OutlookEnabled && r.o.Account == nil }
 
-// teamsAbsent reports the errors of a machine with no Teams data to read.
-func teamsAbsent(err error) bool {
+// TeamsAbsent reports the errors of a machine with no Teams data to read, which a sync of a readable
+// Outlook continues past. doctor uses it too, so the two agree.
+func TeamsAbsent(err error) bool {
 	var coded *errs.Coded
 	return errors.As(err, &coded) && (coded.Code == errs.CodeTeamsNotInstalled || coded.Code == errs.CodeNoTeamsOrigin)
 }
@@ -248,7 +249,7 @@ func (r *runner) run(ctx context.Context, started time.Time) (Report, []Change, 
 	var sources []teamsdesktop.Source
 	var other []string
 	err := contained(func() (e error) { sources, other, e = discoverSources(root); return })
-	if err != nil && r.outlookOn() && teamsAbsent(err) && (!r.o.OutlookImplicit || r.outlookPresent()) {
+	if err != nil && r.outlookOn() && TeamsAbsent(err) && (!r.o.OutlookImplicit || r.outlookPresent()) {
 		err = nil // Outlook is on and Teams is not installed: Outlook runs alone
 	}
 	if err != nil {

@@ -22,11 +22,11 @@ func TestMissingNotesDiscoveryDirectoryAndOtherFailures(t *testing.T) {
 	notesHome = func() (string, error) { return t.TempDir(), nil }
 	_, err := SyncNotes(context.Background(), NotesOptions{DBPath: newDB(t), Explicit: true, Discover: true})
 	var coded *errs.Coded
-	if !errors.As(err, &coded) || coded.Code != errs.CodeDBError || coded.Message != "OneNote index directory not found" {
+	if !errors.As(err, &coded) || coded.Code != errs.CodeDBError || coded.Message != "OneNote index directory not found; OneNote may not be installed here" {
 		t.Fatalf("missing default directory: %v", err)
 	}
 	_, err = discoverNotes(filepath.Join(t.TempDir(), "missing"))
-	if !errors.As(err, &coded) || coded.Message != "OneNote index directory not found" {
+	if !errors.As(err, &coded) || coded.Message != "OneNote index directory not found; OneNote may not be installed here" {
 		t.Fatalf("directory disappeared during discovery: %v", err)
 	}
 	file := filepath.Join(t.TempDir(), "file")

@@ -1,6 +1,6 @@
 ### Fixed
 
-- Search text omits inapplicable empty coverage footers while preserving meaningful source diagnostics and JSON coverage.
-- `notes sync` identifies a missing OneNote index directory and suggests how to supply one instead of recommending archive disk-space checks.
-- The usage guide introduces m365crawl before experimental drafts and states the Go prerequisite for the synthetic walkthrough.
-- Future Homebrew casks omit an unnecessary legacy quarantine-removal hook that Homebrew no longer accepts.
+- `search` ends with a coverage line only when it says something about your results. JSON output is unchanged.
+- `notes sync` without OneNote says its index isn't there, not that the archive has a problem.
+- The guide starts with what m365crawl does, and says its walkthrough needs Go.
+- Homebrew no longer warns about a deprecated `postflight` when you install or remove m365crawl.

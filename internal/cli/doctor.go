@@ -108,11 +108,11 @@ func (rt *runtime) doctorChecks() []check {
 	cs = append(cs, fullDiskAccessDoctorCheck(code, coded))
 	// teams_origin
 	cs = append(cs, teamsOriginDoctorCheck(sources, other, derr, code, coded))
-	if derr != nil && rt.readableOutlookSource() {
+	if syncer.TeamsAbsent(derr) && rt.readableOutlookSource() {
 		for i := range cs {
 			if !cs[i].OK {
 				cs[i].OK, cs[i].Warn = true, true
-				cs[i].Detail += "; Outlook is readable; Teams is not required"
+				cs[i].Detail += "; Outlook is readable, so Teams is not required"
 				if code == errs.CodeTeamsNotInstalled {
 					cs[i].Fix = ""
 				}

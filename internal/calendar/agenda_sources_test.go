@@ -188,6 +188,13 @@ func TestCoverageReportsOnlyDaysNoSourceCoversInRangeZone(t *testing.T) {
 	if !reflect.DeepEqual(res.NoDataDays, []string{"2026-11-04"}) || !res.Gap || len(res.UncoveredDays) != 3 {
 		t.Fatalf("no-data days are distinct from per-principal machine gaps: %+v", res)
 	}
+	teamsSource, outlookSource := CalendarSource{SourceTeams, acctTeams}, CalendarSource{SourceOutlook, acctOutlook}
+	if want := []SourceGap{
+		{CalendarSource: outlookSource, Uncovered: []string{"2026-11-03"}, CoveredBy: []CalendarSource{teamsSource}},
+		{CalendarSource: teamsSource, Uncovered: []string{"2026-11-02"}, CoveredBy: []CalendarSource{outlookSource}},
+	}; !reflect.DeepEqual(res.SourceGaps, want) {
+		t.Fatalf("a source gap is a day another source covers: %+v", res.SourceGaps)
+	}
 	exec(t, db, `INSERT INTO calendar_covered_days VALUES ('outlook',?,'2026-11-03','2026-11-03T00:00:00.000Z','2026-11-03T00:00:00.000Z')`, acctOutlook)
 	overlap := day(t, db, AgendaQuery{From: from, To: to})
 	if !reflect.DeepEqual(overlap.NoDataDays, res.NoDataDays) {
@@ -514,7 +521,8 @@ func TestCoverageAttributesGapsToTheAccountThatLacksThem(t *testing.T) {
 		t.Fatalf("uncovered %v gap %v no-data %v", res.UncoveredDays, res.Gap, res.NoDataDays)
 	}
 	if len(res.SourceGaps) != 1 || res.SourceGaps[0].Source != SourceOutlook ||
-		!reflect.DeepEqual(res.SourceGaps[0].Uncovered, []string{"2026-11-02", "2026-11-04"}) {
+		!reflect.DeepEqual(res.SourceGaps[0].Uncovered, []string{"2026-11-02", "2026-11-04"}) ||
+		len(res.SourceGaps[0].CoveredBy) == 0 || res.SourceGaps[0].CoveredBy[0].Source != SourceTeams {
 		t.Fatalf("source gaps: %+v", res.SourceGaps)
 	}
 	got := map[string][]string{}

@@ -136,7 +136,7 @@ func TestCalendarCoverageTextDistinguishesStaleTeamsFromOutlook(t *testing.T) {
 		t.Fatalf("today's text agenda: %d %s %s", code, out, errOut)
 	}
 	if strings.Contains(out, "no cached data covers") ||
-		!strings.Contains(out, "calendar source gaps: teams (0000…0001/0000…00a1): missing 2031-03-05") {
+		!strings.Contains(out, "the Teams calendar (0000…0001/0000…00a1) doesn't cover 2031-03-05; Outlook (Main) does") {
 		t.Fatalf("today must distinguish stale Teams from Outlook coverage:\n%s", out)
 	}
 	if strings.Contains(out, tenantA) || strings.Contains(out, userA) {
@@ -149,14 +149,14 @@ func TestCalendarCoverageTextDistinguishesStaleTeamsFromOutlook(t *testing.T) {
 		t.Fatalf("the published machine gap still reports all 14 stale Teams days: %v", twoWeeks)
 	}
 	code, out, errOut = run("--format", "text", "--no-sync", "calendar", "--days", "14")
-	if code != 0 || !strings.Contains(out, "calendar source gaps: teams (0000…0001/0000…00a1):") ||
+	if code != 0 || !strings.Contains(out, "the Teams calendar (0000…0001/0000…00a1) doesn't cover 14 days of this range, from 2031-03-05; Outlook (Main) does") ||
 		strings.Contains(out, "no cached data covers") {
 		t.Fatalf("the 14-day text agenda must name source gaps without counting Outlook-covered days as global gaps: %d %s %s", code, out, errOut)
 	}
 	e.exec(`insert into calendar_account_links(source,account_id,principal_id,method,linked_at) values('outlook','outlook/Main','` + teamsAccount + `','config','2031-03-05T12:00:00.000Z')`)
 	code, out, errOut = run("--format", "text", "--no-sync", "calendar", "--days", "14", "--account", teamsAccount)
 	if code != 0 || strings.Contains(out, "no cached data covers") ||
-		!strings.Contains(out, "calendar source gaps: teams (0000…0001/0000…00a1): missing 2031-03-05") {
+		!strings.Contains(out, "the Teams calendar (0000…0001/0000…00a1) doesn't cover 14 days") {
 		t.Fatalf("linked sources retain individual gaps without a global no-data claim: %d %s %s", code, out, errOut)
 	}
 	linked := agendaVia(t, run, "--days", "14", "--account", teamsAccount)
@@ -170,7 +170,7 @@ func TestCalendarCoverageTextWithNoSelectedSources(t *testing.T) {
 	e.exec(`delete from calendar_sources; delete from calendar_covered_days`)
 	code, out, errOut := e.run("--format", "text", "--no-sync", "calendar", "--from", "2040-01-01", "--days", "2")
 	if code != 0 || !strings.Contains(out, "no cached data covers 2 day(s) of this range: 2040-01-01, 2040-01-02") ||
-		strings.Contains(out, "calendar source gaps:") {
+		strings.Contains(out, "doesn't cover") {
 		t.Fatalf("no source covers either day: %d %s %s", code, out, errOut)
 	}
 }

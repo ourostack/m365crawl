@@ -120,6 +120,26 @@ func TestDoctorOutlookKeepsArchiveAndTeamsWarnings(t *testing.T) {
 	}
 }
 
+func TestDoctorAndSyncAgreeOnUnreadableTeams(t *testing.T) {
+	skipIfRoot(t)
+	if goruntime.GOOS == "windows" {
+		t.Skip("chmod does not deny reads on Windows")
+	}
+	e := newEnv(t)
+	e.root = teamsRoot(t, "https_teams.microsoft.com_0")
+	outlook := outlookProfiles(t, "Main")
+	if err := os.Chmod(e.root, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(e.root, 0o700) }) //nolint:gosec // G302: restores a synthetic test directory
+	if code, _, stderr := e.run("--outlook-root", outlook, "sync"); code == 0 {
+		t.Fatalf("sync should stop on Teams data it cannot read: %s", stderr)
+	}
+	if code, cs, stderr := doctorChecksFor(t, e, "--outlook-root", outlook); code != 3 || cs["full_disk_access"]["ok"] != false {
+		t.Fatalf("doctor should report what stops sync: exit %d: %v %s", code, cs, stderr)
+	}
+}
+
 func TestDoctorDefaultOutlookWithoutTeams(t *testing.T) {
 	_ = newEnv(t)
 	root := outlookProfiles(t, "Main")
