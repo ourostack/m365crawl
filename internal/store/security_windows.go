@@ -363,8 +363,8 @@ func longArchivePath(path string) string {
 		return path
 	}
 	buf := make([]uint16, windows.MAX_LONG_PATH)
-	n, err := windows.GetLongPathName(p, &buf[0], uint32(len(buf)))
-	if err != nil || n == 0 || n >= uint32(len(buf)) {
+	n, err := windows.GetLongPathName(p, &buf[0], windows.MAX_LONG_PATH)
+	if err != nil || n == 0 || n >= windows.MAX_LONG_PATH {
 		return path
 	}
 	return windows.UTF16ToString(buf)

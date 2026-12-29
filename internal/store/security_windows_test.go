@@ -78,8 +78,8 @@ func TestDefaultArchiveDirShortPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	buf := make([]uint16, windows.MAX_LONG_PATH)
-	n, err := windows.GetShortPathName(p, &buf[0], uint32(len(buf)))
-	if err != nil || n == 0 || n >= uint32(len(buf)) {
+	n, err := windows.GetShortPathName(p, &buf[0], windows.MAX_LONG_PATH)
+	if err != nil || n == 0 || n >= windows.MAX_LONG_PATH {
 		t.Skip("short names unavailable on this volume")
 	}
 	short := windows.UTF16ToString(buf)
@@ -110,8 +110,8 @@ func TestCustomArchiveParentShortPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	buf := make([]uint16, windows.MAX_LONG_PATH)
-	n, err := windows.GetShortPathName(p, &buf[0], uint32(len(buf)))
-	if err != nil || n == 0 || n >= uint32(len(buf)) {
+	n, err := windows.GetShortPathName(p, &buf[0], windows.MAX_LONG_PATH)
+	if err != nil || n == 0 || n >= windows.MAX_LONG_PATH {
 		t.Skip("short names unavailable on this volume")
 	}
 	short := windows.UTF16ToString(buf)
