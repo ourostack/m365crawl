@@ -5,6 +5,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 
@@ -40,13 +41,20 @@ func TestDoctorAndSyncAgreeOnArchiveParentACL(t *testing.T) {
 				sids = append(sids, world)
 			}
 			var entries []windows.EXPLICIT_ACCESS
-			for _, sid := range sids {
+			var pinner goruntime.Pinner
+			defer pinner.Unpin()
+			for i, sid := range sids {
+				pinner.Pin(sid)
+				trusteeType := windows.TRUSTEE_TYPE(windows.TRUSTEE_IS_WELL_KNOWN_GROUP)
+				if i < 2 {
+					trusteeType = windows.TRUSTEE_IS_USER
+				}
 				entries = append(entries, windows.EXPLICIT_ACCESS{
 					AccessPermissions: windows.GENERIC_ALL,
 					AccessMode:        windows.GRANT_ACCESS,
 					Inheritance:       windows.OBJECT_INHERIT_ACE | windows.CONTAINER_INHERIT_ACE,
 					Trustee: windows.TRUSTEE{
-						TrusteeForm: windows.TRUSTEE_IS_SID, TrusteeType: windows.TRUSTEE_IS_UNKNOWN,
+						TrusteeForm: windows.TRUSTEE_IS_SID, TrusteeType: trusteeType,
 						TrusteeValue: windows.TrusteeValueFromSID(sid),
 					},
 				})

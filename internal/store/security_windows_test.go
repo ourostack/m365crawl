@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"unsafe"
@@ -26,14 +27,22 @@ func TestArchiveParentAllowsAdministratorsAndRejectsOtherUsers(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			user, system := mustCurrentUserSID(t), mustSystemSID(t)
+			var pinner runtime.Pinner
+			pinner.Pin(user)
+			pinner.Pin(system)
+			pinner.Pin(admin)
+			defer pinner.Unpin()
 			const inherit = windows.OBJECT_INHERIT_ACE | windows.CONTAINER_INHERIT_ACE
 			entries := []windows.EXPLICIT_ACCESS{
-				aceForSIDWithInheritance(t, mustCurrentUserSID(t), windows.GENERIC_ALL, windows.TRUSTEE_IS_USER, inherit),
-				aceForSIDWithInheritance(t, mustSystemSID(t), windows.GENERIC_ALL, windows.TRUSTEE_IS_USER, inherit),
+				aceForSIDWithInheritance(t, user, windows.GENERIC_ALL, windows.TRUSTEE_IS_USER, inherit),
+				aceForSIDWithInheritance(t, system, windows.GENERIC_ALL, windows.TRUSTEE_IS_USER, inherit),
 				aceForSIDWithInheritance(t, admin, windows.GENERIC_ALL, windows.TRUSTEE_IS_WELL_KNOWN_GROUP, inherit),
 			}
 			if broad {
-				entries = append(entries, aceForSIDWithInheritance(t, mustWorldSID(t), windows.GENERIC_ALL, windows.TRUSTEE_IS_WELL_KNOWN_GROUP, inherit))
+				world := mustWorldSID(t)
+				pinner.Pin(world)
+				entries = append(entries, aceForSIDWithInheritance(t, world, windows.GENERIC_ALL, windows.TRUSTEE_IS_WELL_KNOWN_GROUP, inherit))
 			}
 			setACL(t, parent, entries...)
 			db := filepath.Join(parent, "archive.db")
