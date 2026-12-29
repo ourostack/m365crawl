@@ -415,7 +415,9 @@ func (rt *runtime) renderNoteCoverage(coverage *noteCoverage) {
 	for _, source := range coverage.Sources {
 		rows = append(rows, []string{sourceLabel(source.ID), source.Kind, source.Status, source.Coverage, source.LocatorTail, source.Reason})
 	}
-	render.Table(rt.stdout, []string{"source", "kind", "status", "coverage", "locator", "reason"}, rows, rt.color)
+	if len(rows) > 0 || rt.cmd != "search" {
+		render.Table(rt.stdout, []string{"source", "kind", "status", "coverage", "locator", "reason"}, rows, rt.color)
+	}
 	for _, source := range coverage.Sources {
 		if source.Fix != "" {
 			_, _ = fmt.Fprintf(rt.stdout, "%s %s: %s %s. %s.\n  fix: %s\n", source.Kind, source.LocatorTail, source.Status, source.Reason, source.Effect, source.Fix)

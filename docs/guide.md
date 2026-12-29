@@ -1,35 +1,20 @@
 # Usage guide
 
+m365crawl builds a local, searchable SQLite archive from Microsoft 365 data
+already available on your device, including Teams chats, Outlook mail and
+calendar, and optional local sources. Capture reads those sources without
+modifying them; the archive reflects what was available, not necessarily
+everything in Microsoft 365.
+
 New agent or a fresh handoff? The [agent field guide](agent-field-guide.md)
 starts with a 30-second check, then shows how to tell missing evidence from a
 real zero without fetching a whole mailbox.
-
-## Cached Teams compose bodies
-
-Use `m365crawl drafts list` to inspect narrow own cached regular-compose bodies
-already in the selected archive, then execute the item's `full_inspection`.
-Use its `full_inspection_shell`: Windows requires PowerShell7.3+ (`pwsh`),
-with the emitted scoped Standard argument mode, not CMD/batch or Windows
-PowerShell5.1; Mac/Linux use POSIX shells. Literal selected paths are preserved.
-No command in this group refreshes, even with expired max-age. Refresh through
-ordinary sync only as an explicit separate action. List defaults50 items and300
-text code points; explicit `--max-text 0` requests full text, while show defaults
-full text and unexecuted HTML. Only list accepts fields.
-
-Keep `draft_coverage` separate from body/association completeness: incomplete
-search is not no drafts, and missing/ambiguous target evidence does not erase
-a complete body. Body revision guards retained wrapper bytes only; freshly read
-metadata/title/target is unguarded. Archive removal never means sent/discarded;
-not-marked-removed never proves current editor/server-unsent state. Current chat,
-UI routing, native Windows, lifecycle and complete draft coverage are unqualified.
-See [the full command contract](commands.md#drafts); no draft content enters shared
-message/search surfaces or supports send/edit/discard.
 
 This guide follows the README's quick start: a walkthrough on synthetic data, then Teams, Outlook mail, the calendar and the output contract agents rely on. Notes, document metadata, people observations and cached Loop channels are in [local-sources.md](local-sources.md); explicit Office, SharePoint, Stream and Engage capture is in [content.md](content.md). [commands.md](commands.md) has every command and flag; [SPEC.md](../SPEC.md) is normative.
 
 ## Try it on synthetic data
 
-These examples run against synthetic data from the repository, so every name and message is made up: the committed Teams fixture, and a showcase Outlook store with mail and meetings that `scripts/hxshowcase` writes (the same store `make screenshot` uses). From a clone, build that store and point m365crawl at both and at a scratch archive:
+These examples run against synthetic data from the repository, so every name and message is made up: the committed Teams fixture, and a showcase Outlook store with mail and meetings that `scripts/hxshowcase` writes (the same store `make screenshot` uses). The showcase build requires Go 1.27.5 or later; see [Go installation](https://go.dev/doc/install). From a clone, build that store and point m365crawl at both and at a scratch archive:
 
 ```sh
 tmp="$(mktemp -d)"
@@ -142,6 +127,27 @@ m365crawl messages --team "Fixture team 1" --since 2023-11-14 --max-text 80
 - **Unread.** Channels are left out of `unread` by default because their unread counts are noise; `--include-channels` adds them. Use `--since` for "what needs my attention", because old read markers leave stale chats with hundreds of unread messages.
 - **App and citation evidence.** Each Teams message item carries `app_observation`: the app, reply and citation claims of its archived native JSON (for example a bot reply with its cited sources), with a state of `mapped`, `partial`, `absent`, `failed` or `not_derived`. The result's `application_evidence_coverage` counts those states for the messages it returned, and its `posted_by_app` counts the ones that name an app; `--fields app_summary` gives the compact form. The claims are the message's own, not a verified app identity, and a message stays one item. The first sync after upgrading derives this evidence offline from the archive.
 - **Accounts.** `--account <tenantId>/<userId>` limits any command to one signed-in account; `m365crawl whoami` lists them.
+
+### Experimental: cached Teams compose bodies
+
+Use `m365crawl drafts list` to inspect narrow own cached regular-compose bodies
+already in the selected archive, then execute the item's `full_inspection`.
+Use its `full_inspection_shell`: Windows requires PowerShell7.3+ (`pwsh`),
+with the emitted scoped Standard argument mode, not CMD/batch or Windows
+PowerShell5.1; Mac/Linux use POSIX shells. Literal selected paths are preserved.
+No command in this group refreshes, even with expired max-age. Refresh through
+ordinary sync only as an explicit separate action. List defaults50 items and300
+text code points; explicit `--max-text 0` requests full text, while show defaults
+full text and unexecuted HTML. Only list accepts fields.
+
+Keep `draft_coverage` separate from body/association completeness: incomplete
+search is not no drafts, and missing/ambiguous target evidence does not erase
+a complete body. Body revision guards retained wrapper bytes only; freshly read
+metadata/title/target is unguarded. Archive removal never means sent/discarded;
+not-marked-removed never proves current editor/server-unsent state. Current chat,
+UI routing, native Windows, lifecycle and complete draft coverage are unqualified.
+See [the full command contract](commands.md#drafts); no draft content enters shared
+message/search surfaces or supports send/edit/discard.
 
 ### Watch for changes
 

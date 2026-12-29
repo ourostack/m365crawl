@@ -10,9 +10,34 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ourostack/m365crawl/internal/errs"
 	"github.com/ourostack/m365crawl/internal/onenote"
 	"github.com/ourostack/m365crawl/internal/store"
 )
+
+func TestMissingNotesDiscoveryDirectoryAndOtherFailures(t *testing.T) {
+	previousPlatform, previousHome := notesPlatform, notesHome
+	t.Cleanup(func() { notesPlatform, notesHome = previousPlatform, previousHome })
+	notesPlatform = "darwin"
+	notesHome = func() (string, error) { return t.TempDir(), nil }
+	_, err := SyncNotes(context.Background(), NotesOptions{DBPath: newDB(t), Explicit: true, Discover: true})
+	var coded *errs.Coded
+	if !errors.As(err, &coded) || coded.Code != errs.CodeDBError || coded.Message != "OneNote index directory not found" {
+		t.Fatalf("missing default directory: %v", err)
+	}
+	_, err = discoverNotes(filepath.Join(t.TempDir(), "missing"))
+	if !errors.As(err, &coded) || coded.Message != "OneNote index directory not found" {
+		t.Fatalf("directory disappeared during discovery: %v", err)
+	}
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, []byte("synthetic"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = discoverNotes(file)
+	if err == nil || errors.As(err, &coded) || err.Error() != "notes: index directory unavailable" {
+		t.Fatalf("non-missing discovery failure misclassified: %v", err)
+	}
+}
 
 func notesIndex(t *testing.T, root, name, text string) string {
 	t.Helper()
