@@ -17,6 +17,7 @@ import (
 	"github.com/ourostack/m365crawl/internal/browser"
 	"github.com/ourostack/m365crawl/internal/errs"
 	"github.com/ourostack/m365crawl/internal/hxstore"
+	"github.com/ourostack/m365crawl/internal/indexeddb"
 	"github.com/ourostack/m365crawl/internal/outlookdesktop"
 	"github.com/ourostack/m365crawl/internal/render"
 	"github.com/ourostack/m365crawl/internal/store"
@@ -132,7 +133,12 @@ func (rt *runtime) readableOutlookSource() bool {
 		return false
 	}
 	if source.owa {
-		return len(source.native) > 0
+		for _, p := range source.native {
+			if _, _, err := indexeddb.Census(p.Source.LevelDBDir); err == nil {
+				return true
+			}
+		}
+		return false
 	}
 	for _, p := range source.legacy {
 		st, err := outlookOpenStore(p.StorePath)
