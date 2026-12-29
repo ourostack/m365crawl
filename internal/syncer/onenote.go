@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ourostack/m365crawl/internal/errs"
 	"github.com/ourostack/m365crawl/internal/onenote"
 	"github.com/ourostack/m365crawl/internal/store"
 )
@@ -111,7 +112,7 @@ func syncNotes(ctx context.Context, st *store.Store, options NotesOptions) (Note
 		}
 		root, err = filepath.EvalSymlinks(root)
 		if err != nil {
-			return report, errors.New("notes: index directory unavailable")
+			return report, notesDirectoryError(err)
 		}
 		discovered, discoverErr := discoverNotes(root)
 		if discoverErr != nil {
@@ -253,7 +254,7 @@ func notesRoot(explicit string) (string, error) {
 func discoverNotes(root string) ([]string, error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return nil, errors.New("notes: index directory unavailable")
+		return nil, notesDirectoryError(err)
 	}
 	paths := []string{}
 	for _, entry := range entries {
@@ -268,4 +269,13 @@ func discoverNotes(root string) ([]string, error) {
 		paths = append(paths, filepath.Join(root, entry.Name()))
 	}
 	return paths, nil
+}
+
+func notesDirectoryError(err error) error {
+	if errors.Is(err, os.ErrNotExist) {
+		return &errs.Coded{Code: errs.CodeDBError, Exit: errs.ExitRuntime,
+			Message: "OneNote index directory not found",
+			Fix:     "Open OneNote and let it build its index, or run `m365crawl notes sync --root DIR` with an existing index directory."}
+	}
+	return errors.New("notes: index directory unavailable")
 }

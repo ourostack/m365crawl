@@ -119,11 +119,15 @@ func (rt *runtime) renderText(label string, v any) error {
 			return err
 		}
 		_, _ = fmt.Fprintln(w)
-		if c := r.ApplicationEvidenceCoverage; c != nil {
+		if c := r.ApplicationEvidenceCoverage; c != nil && (rt.cmd != "search" || c.ReturnedMessages > 0) {
 			_, _ = fmt.Fprintf(w, "%s\n", render.Dim(appCoverageLine(c), color))
 		}
-		renderMediaCoverage(w, r.MediaCoverage)
-		rt.renderNoteCoverage(r.SourceCoverage)
+		if rt.cmd != "search" || r.MediaCoverage == nil || r.MediaCoverage.ReturnedMessages > 0 {
+			renderMediaCoverage(w, r.MediaCoverage)
+		}
+		if c := r.SourceCoverage; rt.cmd != "search" || c == nil || c.State != "unknown" || len(c.Sources) > 0 || len(c.Notices) > 0 || c.RefreshError != nil || len(c.RefreshErrors) > 0 {
+			rt.renderNoteCoverage(c)
+		}
 		rt.renderLoopCoverage(r.LoopCoverage)
 		rt.renderScoutCoverage(r.ScoutCoverage)
 		rt.renderEngageCoverage(r.EngageContentCoverage)

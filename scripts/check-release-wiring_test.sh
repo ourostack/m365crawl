@@ -2,6 +2,16 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+cask="$(awk '
+  /^homebrew_casks:/ { block = 1; next }
+  block && /^[^[:space:]#]/ { exit }
+  block { print }
+' .goreleaser.yml)"
+if [[ -z "$cask" ]] || grep -Eq '^[[:space:]]*hooks:|postflight' <<<"$cask"; then
+  echo "error: signed Homebrew cask must not generate legacy postflight hooks" >&2
+  exit 1
+fi
+
 gate="$(awk '
   /^  verify:/ { job = 1; next }
   job && /^  [A-Za-z0-9_-]+:/ { exit }

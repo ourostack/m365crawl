@@ -193,7 +193,7 @@ func TestApplicationNotDerivedAndFailedText(t *testing.T) {
 		t.Fatalf("search text:\n%s", out)
 	}
 	_, out, _ = e.run("--no-sync", "--format", "text", "search", "zzzznomatch", "--source", "chats")
-	if !strings.Contains(out, "app evidence: unknown (no Teams message returned)") {
+	if strings.Contains(out, "app evidence: unknown (no Teams message returned)") {
 		t.Fatalf("empty search text:\n%s", out)
 	}
 	_, out, _ = e.run("--no-sync", "--format", "text", "messages", "--conversation", appChat)

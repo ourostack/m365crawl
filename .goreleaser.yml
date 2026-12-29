@@ -90,12 +90,4 @@ homebrew_casks:
     repository:
       owner: ourostack
       name: homebrew-tap
-    # Releases are Developer ID signed and notarized, so this quarantine removal
-    # is unnecessary. It stays because it is harmless.
-    hooks:
-      post:
-        install: |
-          if OS.mac?
-            system_command "/usr/bin/xattr",
-                           args: ["-dr", "com.apple.quarantine", "#{staged_path}/m365crawl"]
-          end
+    # Developer ID signed and notarized binaries need no quarantine removal.
