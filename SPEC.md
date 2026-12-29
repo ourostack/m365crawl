@@ -1121,7 +1121,7 @@ The following read results carry top-level `source_health` (section 6.4), outsid
 | `calendar event`, `sql` | `teams`, `outlook_calendar`, `outlook_mail` |
 | `search` | `teams` and `outlook_mail`, narrowed by the resolved `--source` and source-specific filters |
 
-`doctor` MUST accept a readable Outlook source when Teams discovery fails. It keeps the Teams check details but marks failed Teams checks `ok: true, warn: true`; missing Teams does not suggest installing it. A supported readable HxStore header or a supported readable OWA cache profile counts, not an absent, disabled, unsupported or unreadable Outlook source. Without either readable source, Teams checks still fail. Archive checks remain required independently of source availability.
+`doctor` MUST accept a readable Outlook source when there is no Teams data (`teams_not_installed` or `no_teams_origin`), the cases in which `sync` reads Outlook alone. It keeps the Teams check details but marks failed Teams checks `ok: true, warn: true`; missing Teams does not suggest installing it. Teams data that is there but can't be read still fails, because `sync` stops on it. A supported readable HxStore header or a supported readable OWA cache profile counts, not an absent, disabled, unsupported or unreadable Outlook source. Without either readable source, Teams checks still fail. Archive checks remain required independently of source availability.
 
 | Command | Purpose and result |
 | --- | --- |
@@ -1212,7 +1212,7 @@ Every list command returns:
 
 ### 6.4 Freshness and degraded answers
 
-- Calendar text distinguishes source gaps from no-data days. It names each source and account with missing cached dates, using the same shortened account format as `calendar sources`, even when a linked source covers those dates. The global “no cached data covers” line names only dates no selected source covers, in the range's zone; with no selected source every date is a no-data day. Date lists are capped at 31 with the full count when longer. This does not change the machine contract: `coverage_gap` and `uncovered_days` still report days any principal in scope lacks, and `accounts` retains full account IDs and its per-principal coverage. The Teams cache-age notice uses short account labels too.
+- Calendar text distinguishes source gaps from no-data days. When one calendar lacks dates another covers, a line names both, such as “the Teams calendar (0000…0001/0000…00a1) doesn't cover 2026-12-29; Outlook (Main) does”, with the shortened account format of `calendar sources`, linked or not. The “no cached data covers” line names only dates no selected source covers, in the range's zone, and those dates are not repeated per source; with no selected source every date is a no-data day. Either line lists up to five dates, then a count and the first date. This does not change the machine contract: `coverage_gap` and `uncovered_days` still report days any principal in scope lacks, and `accounts` retains full account IDs and its per-principal coverage. The Teams cache-age notice uses short account labels too.
 
 An Outlook discovery barrier before any profile names are known uses `account_id: null`; a named unreadable profile keeps `outlook/<profile>`. Shared directory/capture refusals produce a mail outcome when no independent mail outcome exists. Calendar-only refusals never replace mail health.
 

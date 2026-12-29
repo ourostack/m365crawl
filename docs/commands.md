@@ -894,7 +894,7 @@ m365crawl coverage --since 2026-10-19 --until 2026-10-25 --tz America/Los_Angele
 
 ## doctor
 
-Check that a readable source and the archive are ready. Teams is not required when Outlook can be read: missing or unreadable Teams checks become warnings, while archive failures and having no readable source still fail.
+Check that a source can be read and the archive is ready. Without Teams, a readable Outlook is enough, and the missing Teams is a warning. It fails when there is no source to read, when Teams is there but can't be read (`sync` stops on that too), or when the archive has a problem.
 
 ```
 m365crawl doctor [flags]

@@ -274,7 +274,7 @@ func discoverNotes(root string) ([]string, error) {
 func notesDirectoryError(err error) error {
 	if errors.Is(err, os.ErrNotExist) {
 		return &errs.Coded{Code: errs.CodeDBError, Exit: errs.ExitRuntime,
-			Message: "OneNote index directory not found",
+			Message: "OneNote index directory not found; OneNote may not be installed here",
 			Fix:     "Open OneNote and let it build its index, or run `m365crawl notes sync --root DIR` with an existing index directory."}
 	}
 	return errors.New("notes: index directory unavailable")

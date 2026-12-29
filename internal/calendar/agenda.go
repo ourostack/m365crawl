@@ -3,6 +3,7 @@ package calendar
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -43,16 +44,24 @@ type AgendaResult struct {
 	// the verification behind its covered days is, so a reader knows which account to distrust.
 	// Sorted by account id.
 	Accounts []AccountCoverage
-	// SourceGaps keeps source-specific missing days separate from the global no-data days.
+	// SourceGaps names each source that lacks days another source covers. A day no source covers is
+	// in NoDataDays instead.
 	SourceGaps []SourceGap
 	// NoDataDays are the dates no selected source covers, for the human no-data notice.
 	NoDataDays []string
 }
 
-type SourceGap struct {
+// CalendarSource is one source's calendar for one account.
+type CalendarSource struct {
 	Source    Source
 	AccountID string
+}
+
+// SourceGap is the days one calendar lacks and the calendars that cover at least one of them.
+type SourceGap struct {
+	CalendarSource
 	Uncovered []string
+	CoveredBy []CalendarSource
 }
 
 // AccountCoverage is one principal's freshness over an agenda's range.
@@ -119,7 +128,7 @@ func Agenda(ctx context.Context, db *sql.DB, q AgendaQuery) (AgendaResult, error
 	}
 	cov := coverage(windows, days, principals, q.From, q.To)
 	res.Gap, res.AsOf, res.UncoveredDays, res.Accounts = len(cov.uncovered) > 0, cov.asOf, cov.uncovered, cov.accounts
-	res.SourceGaps = sourceGaps(windows, days, q.From, q.To)
+	res.SourceGaps = sourceGaps(windows, days, cov.noData, q.From, q.To)
 	res.NoDataDays = cov.noData
 	fresh, unlinked := freshness(windows, principals)
 	res.Unlinked = unlinked
@@ -350,43 +359,56 @@ func coverage(windows []Window, days []coveredDay, p Principals, from, to time.T
 	return out
 }
 
-func sourceGaps(windows []Window, days []coveredDay, from, to time.Time) []SourceGap {
-	type key struct {
-		source  Source
-		account string
-	}
+func sourceGaps(windows []Window, days []coveredDay, noData []string, from, to time.Time) []SourceGap {
 	type rows struct {
 		windows []Window
 		days    []coveredDay
 	}
-	sources := map[key]*rows{}
-	of := func(k key) *rows {
+	sources := map[CalendarSource]*rows{}
+	of := func(k CalendarSource) *rows {
 		if sources[k] == nil {
 			sources[k] = &rows{}
 		}
 		return sources[k]
 	}
 	for _, w := range windows {
-		r := of(key{w.Source, w.AccountID})
+		r := of(CalendarSource{w.Source, w.AccountID})
 		r.windows = append(r.windows, w)
 	}
 	for _, d := range days {
-		r := of(key{d.Source, d.AccountID})
+		r := of(CalendarSource{d.Source, d.AccountID})
 		r.days = append(r.days, d)
 	}
-	var gaps []SourceGap
+	var order []CalendarSource
+	missing := map[CalendarSource][]string{}
 	for k, r := range sources {
-		c := coverage(r.windows, r.days, Principals{}, from, to)
-		if len(c.uncovered) > 0 {
-			gaps = append(gaps, SourceGap{Source: k.source, AccountID: k.account, Uncovered: c.uncovered})
-		}
+		order = append(order, k)
+		missing[k] = coverage(r.windows, r.days, Principals{}, from, to).uncovered
 	}
-	sort.Slice(gaps, func(i, j int) bool {
-		if gaps[i].Source != gaps[j].Source {
-			return gaps[i].Source < gaps[j].Source
+	sort.Slice(order, func(i, j int) bool {
+		if order[i].Source != order[j].Source {
+			return order[i].Source < order[j].Source
 		}
-		return gaps[i].AccountID < gaps[j].AccountID
+		return order[i].AccountID < order[j].AccountID
 	})
+	var gaps []SourceGap
+	for _, k := range order {
+		gap := SourceGap{CalendarSource: k}
+		for _, day := range missing[k] {
+			if !slices.Contains(noData, day) {
+				gap.Uncovered = append(gap.Uncovered, day)
+			}
+		}
+		if len(gap.Uncovered) == 0 {
+			continue
+		}
+		for _, other := range order {
+			if slices.ContainsFunc(gap.Uncovered, func(day string) bool { return !slices.Contains(missing[other], day) }) {
+				gap.CoveredBy = append(gap.CoveredBy, other)
+			}
+		}
+		gaps = append(gaps, gap)
+	}
 	return gaps
 }
 

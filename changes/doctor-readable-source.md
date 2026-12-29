@@ -1,3 +1,3 @@
 ### Fixed
 
-- `doctor` passes with a readable Outlook source even when Teams is missing or unreadable, reports the Teams problem as a warning, and still fails without a readable source or when the archive is not ready.
+- `doctor` passes when Outlook can be read and Teams isn't installed, and mentions the missing Teams as a warning. It still fails when there is nothing to read.

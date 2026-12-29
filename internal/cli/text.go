@@ -196,13 +196,7 @@ func (rt *runtime) renderText(label string, v any) error {
 			_, _ = fmt.Fprintf(w, "%s\n", render.Dim(uncoveredNote(r), color))
 		}
 		for _, gap := range r.calendarSourceGaps {
-			days := gap.Uncovered
-			suffix := ""
-			if len(days) > maxUncoveredDays {
-				suffix = fmt.Sprintf(" (%d days total)", len(days))
-				days = days[:maxUncoveredDays]
-			}
-			_, _ = fmt.Fprintf(w, "%s\n", render.Dim("calendar source gaps: "+string(gap.Source)+" ("+shortAccount(gap.AccountID)+"): missing "+strings.Join(days, ", ")+suffix, color))
+			_, _ = fmt.Fprintf(w, "%s\n", render.Dim(sourceGapNote(gap), color))
 		}
 		if len(r.UnlinkedAccounts) > 0 {
 			_, _ = fmt.Fprintf(w, "%s\n", render.Dim("events of these outlook accounts are not merged with a Teams account: "+strings.Join(r.UnlinkedAccounts, ", "), color))
@@ -1051,6 +1045,37 @@ func uncoveredNote(r *listResult) string {
 		return "no cached data covers " + strconv.Itoa(n) + " day(s) of this range: " + strings.Join(r.UncoveredDays, ", ")
 	}
 	return "no cached data covers " + strconv.Itoa(n) + " days of this range, from " + r.UncoveredDays[0]
+}
+
+// sourceGapNote says which calendar lacks days that another one covers.
+func sourceGapNote(gap calendar.SourceGap) string {
+	days := strings.Join(gap.Uncovered, ", ")
+	if n := len(gap.Uncovered); n > 5 {
+		days = strconv.Itoa(n) + " days of this range, from " + gap.Uncovered[0]
+	}
+	lacks := calendarSourceName(gap.CalendarSource) + " doesn't cover " + days
+	if len(gap.CoveredBy) == 0 {
+		return lacks + " on its own"
+	}
+	var names []string
+	for _, s := range gap.CoveredBy {
+		names = append(names, calendarSourceName(s))
+	}
+	verb := " does"
+	if len(names) > 1 {
+		verb = " do"
+	}
+	return lacks + "; " + strings.Join(names, " and ") + verb
+}
+
+func calendarSourceName(s calendar.CalendarSource) string {
+	switch s.Source {
+	case calendar.SourceTeams:
+		return "the Teams calendar (" + shortAccount(s.AccountID) + ")"
+	case calendar.SourceOutlook:
+		return "Outlook (" + strings.TrimPrefix(s.AccountID, "outlook/") + ")"
+	}
+	return string(s.Source) + " (" + shortAccount(s.AccountID) + ")"
 }
 
 // vacuumPendingText says in words why the archive's one-time VACUUM has not run yet.
