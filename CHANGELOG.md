@@ -4,6 +4,19 @@ All notable changes to m365crawl are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-29
+
+### Fixed
+
+- When Outlook covers days your Teams calendar doesn't, `calendar` says that, instead of saying no cached data covers those days, and names the account in short form. Its JSON fields are unchanged.
+- A missing Teams no longer fails `doctor` when there is a readable Outlook cache in a format it knows: it is a warning instead. `doctor` still fails when there is nothing to read, or when another check fails.
+- `search` no longer ends with a line about media, and shows its other coverage lines only when they have something to report. Its JSON fields are unchanged.
+- `notes sync` without OneNote says its index isn't there, not that the archive has a problem.
+- The guide starts with what m365crawl does, and says its walkthrough needs Go.
+- Homebrew no longer warns about a deprecated `postflight` when you install or remove m365crawl.
+- On Windows, `sync` accepts an existing archive folder that also lets in Administrators, such as your temp folder or a new folder in your profile. A folder other users can open is still refused, and the message now names who has access and suggests a folder to use. `doctor` makes the same check. An archive file other users can open is still refused, now before the archive is locked for a run.
+- On Windows, `content fetch image` saves into an ordinary folder in your profile. It used to refuse any folder that lets in Administrators, which is nearly every folder. A folder other users can open is still refused, and the message now names who has access and suggests a folder to create.
+
 ## [1.7.2] - 2026-12-23
 
 ### Changed
