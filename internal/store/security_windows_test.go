@@ -64,6 +64,11 @@ func TestArchiveParentAllowsAdministratorsAndRejectsOtherUsers(t *testing.T) {
 				t.Fatal(err)
 			}
 			_ = st.Close()
+			profile := filepath.Join(parent, "browser")
+			must0(os.Mkdir(profile, 0o700))
+			if ok, err := PrivateDir(profile); err != nil || !ok {
+				t.Fatalf("a browser profile in an accepted folder: %v, %v", ok, err)
+			}
 		})
 	}
 }

@@ -138,7 +138,7 @@ func transcriptsBrowserCheck() check {
 func profileFix(dir, goos string) string {
 	const aside = "or move it aside: the next transcripts fetch creates a private one, and you sign in again."
 	if goos == "windows" {
-		return "Remove every entry but your account and SYSTEM from the access list of " + dir + ", " + aside
+		return "Remove every entry but your account, SYSTEM and Administrators from the access list of " + dir + ", " + aside
 	}
 	return "Run chmod 700 " + shellWord(dir) + ", " + aside
 }
