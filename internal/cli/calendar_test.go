@@ -705,7 +705,7 @@ func TestCalendarSourceGapText(t *testing.T) {
 	}
 }
 
-// An empty list says part of its range is missing only when no calendar covers it; JSON keeps its note.
+// An empty list never rules out an item a calendar that lacks a day may hold; JSON keeps its note.
 func TestCalendarEmptyTextSeparatesASourceGapFromMissingData(t *testing.T) {
 	gap := calendarGapNote("event")
 	for _, c := range []struct {
@@ -715,18 +715,18 @@ func TestCalendarEmptyTextSeparatesASourceGapFromMissingData(t *testing.T) {
 		want     string
 	}{
 		{"no event in the range", false, nil, ""},
-		{gap, false, nil, "no event in the range"},
-		{gap, true, nil, "no event in the range matched the filters"},
-		{gap, false, []string{"2031-03-01"}, "no event on the days a calendar covers; no calendar covers the rest, so they may hold some"},
-		{gap, true, []string{"2031-03-01"}, "no event on the days a calendar covers matched the filters; no calendar covers the rest, so they may hold some"},
+		{gap, false, nil, "no event found, but at least one calendar does not cover the whole range and may hold some"},
+		{gap, true, nil, "no event matched the filters, but at least one calendar does not cover the whole range and may hold some"},
+		{gap, false, []string{"2031-03-01"}, "no event found, but part of the range is not covered and may hold some"},
+		{gap, true, []string{"2031-03-01"}, "no event matched the filters, but part of the range is not covered and may hold some"},
 	} {
 		if got := calendarEmptyText(c.note, "event", c.filtered, c.noData); got != c.want {
 			t.Errorf("%+v: got %q", c, got)
 		}
 	}
 	l := newList(nil, false)
-	l.Note, l.textNote = gap, "no event in the range"
-	if text := renderToString(t, "calendar", l); !strings.Contains(text, "note: no event in the range\n") {
+	l.Note, l.textNote = gap, "no event found"
+	if text := renderToString(t, "calendar", l); !strings.Contains(text, "note: no event found\n") {
 		t.Fatalf("text note: %s", text)
 	}
 	if b, err := json.Marshal(l); err != nil || !strings.Contains(string(b), gap) {

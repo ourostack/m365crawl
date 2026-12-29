@@ -205,9 +205,10 @@ func TestDoctorNativeOutlookWithoutTeams(t *testing.T) {
 	}
 }
 
-// Only a cache with mail or a calendar that sync reads counts, not any readable database.
+// Only a cache with mail or a calendar that sync reads counts, not any readable database. The
+// missing-store cache lacks a mail store and still has its calendar.
 func TestDoctorNativeOutlookNeedsALayoutSyncReads(t *testing.T) {
-	for variant, want := range map[string]bool{"unknown": false, "missing-store": false, "mail": true} {
+	for variant, want := range map[string]bool{"unknown": false, "missing-store": true, "mail": true} {
 		t.Run(variant, func(t *testing.T) {
 			root := createdOWARoot(t)
 			copyTree(t, filepath.Join("..", "..", "testdata", "outlook-owa-fixture", variant), filepath.Join(root, "Default"))
