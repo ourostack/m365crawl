@@ -4,17 +4,24 @@ name: Dependabot auto-merge
 # semver patch or minor, so each merges when the required checks pass. Nothing else
 # auto-merges: GitHub Actions updates (a moved upstream tag could reach the job that holds the
 # Apple secrets) and major versions stay open for a human to read. The decision is
-# scripts/automerge-eligible.sh. pull_request_target gives a Dependabot pull request a token that
-# can write; this workflow never checks out or runs the pull request's code (the script comes
-# from the base branch).
+# scripts/automerge-eligible.sh. workflow_run supplies a base-repository token after CI,
+# without the blocked pull_request_target event. Only default-branch code runs here:
+# no pull request checkout, artifacts, caches or executable inputs.
 on:
-  pull_request_target:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
 
 permissions: {}
 
 jobs:
   automerge:
-    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' }}
+    if: >-
+      ${{ github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+          github.actor == 'dependabot[bot]' &&
+          github.event.workflow_run.head_repository.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -24,17 +31,44 @@ jobs:
       - name: Checkout the base branch for the decision script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Read the update metadata
-        id: metadata
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Validate the current pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/dependabot-automerge.sh
+      - name: Checkout the pinned metadata verifier
+        if: ${{ steps.pr.outputs.ready == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: dependabot/fetch-metadata
+          ref: 25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+          path: .dependabot-metadata
+          persist-credentials: false
+      - name: Setup Node for the pinned verifier
+        if: ${{ steps.pr.outputs.ready == 'true' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Read the update metadata
+        if: ${{ steps.pr.outputs.ready == 'true' }}
+        id: metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Invoke the exact pinned action bundle with a REST-derived PR payload.
+        # A Node action's handler overwrites step-level GITHUB_EVENT_PATH overrides.
+        # Keep both of the action's verification defaults explicitly enabled.
+        run: |
+          env GITHUB_EVENT_PATH="$RUNNER_TEMP/dependabot-pr.json" \
+            INPUT_GITHUB-TOKEN="$GH_TOKEN" \
+            INPUT_SKIP-COMMIT-VERIFICATION=false INPUT_SKIP-VERIFICATION=false \
+            node .dependabot-metadata/dist/index.js
       - name: Decide
+        if: ${{ steps.pr.outputs.ready == 'true' }}
         id: eligible
         env:
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REF: ${{ github.event.workflow_run.head_branch }}
           UPDATED: ${{ steps.metadata.outputs.updated-dependencies-json }}
         run: |
           if scripts/automerge-eligible.sh; then
@@ -44,7 +78,9 @@ jobs:
         if: ${{ steps.eligible.outputs.eligible == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.pr.outputs.pr_number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         # No explicit message, so the org's rearm-merges job (ourostack/.github) re-arms it with a person's token: an
         # auto-merge GITHUB_TOKEN turned on was never seen to join the merge queue (#649).
-        run: gh pr merge --auto --squash "$PR_URL"
+        run: gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_NUMBER"
