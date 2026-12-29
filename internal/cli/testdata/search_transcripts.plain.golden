@@ -13,10 +13,6 @@ app evidence of 2 returned Teams messages (mapper v2): 2 absent
 posted by an app (names an app): 0 of 2
 media bytes not included for 2 returned Teams messages
 reference inspection not requested
-notes and documents coverage: unknown (registered_optional_sources)
-source  kind  status  coverage  locator  reason
-------  ----  ------  --------  -------  ------
-no rows
 8 items
 notice: Loop channels were not searched: date, account/author, chat/mail-only and profile filters cannot qualify cached Loop channels, which have no native date or resolved owner
 coverage: chats chats 00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-0000000000a1: partial (29 items) before_archive_start, conversation_behind, sequence_gap

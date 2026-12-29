@@ -13,10 +13,6 @@
 posted by an app (names an app): 0 of 2[0m
 media bytes not included for 2 returned Teams messages
 reference inspection not requested
-notes and documents coverage: unknown (registered_optional_sources)
-[2msource[0m  [2mkind[0m  [2mstatus[0m  [2mcoverage[0m  [2mlocator[0m  [2mreason[0m
-[2m------[0m  [2m----[0m  [2m------[0m  [2m--------[0m  [2m-------[0m  [2m------[0m
-no rows
 [2m8 items[0m
 [2mnotice: Loop channels were not searched: date, account/author, chat/mail-only and profile filters cannot qualify cached Loop channels, which have no native date or resolved owner[0m
 [2mcoverage: chats chats 00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-0000000000a1: partial (29 items) before_archive_start, conversation_behind, sequence_gap[0m
