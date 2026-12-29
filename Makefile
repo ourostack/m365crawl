@@ -109,6 +109,7 @@ script-lint:
 	bash scripts/release-notes.sh --selftest
 	bash scripts/rehearsal-publish-window.sh --selftest
 	scripts/automerge-eligible.sh --selftest
+	bash scripts/dependabot-automerge_test.sh
 	scripts/retry.sh --selftest
 	scripts/require-jobs.sh --selftest
 	scripts/check-release-wiring.sh --selftest
