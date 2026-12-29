@@ -404,7 +404,7 @@ func selectMailboxes(dbs []indexeddb.Database) ([]selectedMailbox, error) {
 	return out, nil
 }
 
-// HasMail says whether the databases of an Outlook cache hold mail that Collect can read.
+// HasMail says whether the databases of an Outlook cache hold mail in a layout CollectMailboxes reads.
 func HasMail(dbs []indexeddb.Database) bool {
 	_, err := selectMailboxes(dbs)
 	return err == nil
