@@ -15,6 +15,13 @@ import (
 // the coded `locked` error at once. The lock is also released if the process dies. release is
 // idempotent.
 func AcquireLock(dbPath string) (release func(), err error) {
+	if err := CheckArchiveForWrite(dbPath); err != nil {
+		var coded *errs.Coded
+		if errors.As(err, &coded) {
+			return nil, err
+		}
+		return nil, errs.DBError(err)
+	}
 	if err := prepareArchiveDir(dbPath); err != nil {
 		mapped := mapArchiveOpenError(err)
 		var coded *errs.Coded
